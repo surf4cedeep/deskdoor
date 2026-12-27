@@ -63,3 +63,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: desktop
         run: npm audit --omit=dev --audit-level=high
+      - name: cargo check desktop (tauri)
+        if: matrix.os == 'windows-latest'
+        working-directory: desktop/src-tauri
+        run: cargo check
+      - name: cargo check installer
+        if: matrix.os == 'windows-latest'
+        working-directory: instalador
+        run: cargo check
