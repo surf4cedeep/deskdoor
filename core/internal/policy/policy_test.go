@@ -168,7 +168,10 @@ func TestEvaluateMatrixAndAllowlist(t *testing.T) {
 		{"L1 shell outside ignores allowlist", ipc.FreedomGuarded, ipc.ToolShellExec, outside, "pytest -q", "pytest *", ActionApprove},
 		{"L2 write inside allowed", ipc.FreedomScoped, ipc.ToolFSWrite, inFile, "", "", ActionAllow},
 		{"L2 write outside needs approval", ipc.FreedomScoped, ipc.ToolFSWrite, outFile, "", "", ActionApprove},
-		{"L2 shell inside allowed", ipc.FreedomScoped, ipc.ToolShellExec, workspace, "go test ./...", "", ActionAllow},
+		{"L2 shell inside needs approval", ipc.FreedomScoped, ipc.ToolShellExec, workspace, "go test ./...", "", ActionApprove},
+		{"L2 shell inside allowlist allowed", ipc.FreedomScoped, ipc.ToolShellExec, workspace, "go test ./...", "go *", ActionAllow},
+		{"L2 proc_start inside needs approval", ipc.FreedomScoped, ipc.ToolProcStart, workspace, "npm run dev", "", ActionApprove},
+		{"L2 proc_start inside allowlist allowed", ipc.FreedomScoped, ipc.ToolProcStart, workspace, "npm run dev", "npm *", ActionAllow},
 		{"L2 shell outside needs approval", ipc.FreedomScoped, ipc.ToolShellExec, outside, "go test ./...", "", ActionApprove},
 		{"L3 shell outside allowed", ipc.FreedomUnchained, ipc.ToolShellExec, outside, "whoami", "", ActionAllow},
 	}
@@ -287,6 +290,7 @@ func TestRemoteMCPForcesApprovalOnShellAndFSWriteUnlessExplicitCheckbox(t *testi
 		t.Fatal(err)
 	}
 	sAuto.SetRemoteMCPFlag(true)
+	sAuto.AddAllowPattern("go *")
 	if got := Evaluate(EvalRequest{Session: sAuto, Tool: ipc.ToolFSWrite, Path: inFile}); got.Action != ActionAllow {
 		t.Fatalf("L2 com checkbox explícito deveria permitir fs_write, obteve %+v", got)
 	}

@@ -134,7 +134,7 @@ func (c *HTTPClient) Initialize(ctx context.Context) (ServerInfo, error) {
 		"capabilities":    map[string]any{}, // Só tools: sem sampling, sem roots, sem elicitation.
 		"clientInfo": map[string]any{
 			"name":    "deskdoor",
-			"version": "0.2.0",
+			"version": "0.1.0",
 		},
 	}
 	env, err := c.doJSONRPC(ctx, "initialize", params, true)
@@ -266,7 +266,7 @@ func (c *HTTPClient) Close() error {
 
 func (c *HTTPClient) applyCommonHeaders(req *http.Request) {
 	req.Header.Set("MCP-Protocol-Version", MCPProtocolVersion)
-	req.Header.Set("User-Agent", "DeskDoor/0.2.0")
+	req.Header.Set("User-Agent", "DeskDoor/0.1.0")
 
 	c.sessionMu.RLock()
 	sid := c.sessionID

@@ -38,6 +38,7 @@ func startPlatformProc(command, cwd string, asAdmin bool, admin *AdminVault, std
 		cmd = exec.Command(shell, "-c", command)
 	}
 	cmd.Dir = cwd
+	cmd.Env = CleanEnv()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

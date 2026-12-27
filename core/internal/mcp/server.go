@@ -366,7 +366,7 @@ func (s *Server) executeRPCRequest(ctx context.Context, sess *session.Session, r
 				},
 				"serverInfo": map[string]any{
 					"name":    "deskdoor",
-					"version": "0.2.0",
+					"version": "0.1.0",
 				},
 				"instructions": instructions,
 			},

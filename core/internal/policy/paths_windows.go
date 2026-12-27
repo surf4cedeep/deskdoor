@@ -27,12 +27,19 @@ func platformProtectedPaths() []string {
 		paths = append(paths,
 			filepath.Join(appData, "Microsoft", "Credentials"),
 			filepath.Join(appData, "Microsoft", "Protect"),
+			filepath.Join(appData, "1Password"),
+			filepath.Join(appData, "Bitwarden"),
+			filepath.Join(appData, "GitHub CLI"),
+			filepath.Join(appData, "gcloud"),
 		)
 	}
 	if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
 		paths = append(paths,
 			filepath.Join(localAppData, "Google", "Chrome", "User Data"),
 			filepath.Join(localAppData, "Microsoft", "Edge", "User Data"),
+			filepath.Join(localAppData, "1Password"),
+			filepath.Join(localAppData, "Bitwarden"),
+			filepath.Join(localAppData, "npm-cache"),
 		)
 	}
 	return paths

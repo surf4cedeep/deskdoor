@@ -23,7 +23,7 @@ Nothing runs in the background: no daemon, no auto-start, no silent connections.
 - **Freedom levels & fail-closed policy (`L0`–`L3`)**:
   - `L0_READ`: read-only inside the session workspace.
   - `L1_GUARDED`: writes and shell commands require explicit approval; session allowlist (`Allow pattern`) is restricted to simple, non-chained commands without shell metacharacters, path traversal, absolute paths, sensitive targets, or shell/interpreter binaries.
-  - `L2_SCOPED`: automatic inside the workspace; external paths require approval.
+  - `L2_SCOPED`: automatic for files inside the workspace; shell/proc_start always require approval unless on your safe allowlist; external paths require approval.
   - `L3_UNCHAINED`: direct execution inside scope; protected paths (`.env`, `.ssh`, `.aws`, keys) remain blocked while locked, and the DeskDoor config directory is **always** blocked at every level.
 - **Output DLP (secret redaction)**:
   - Automatically redacts private keys (PEM), provider tokens (AWS, GitHub, OpenAI, Anthropic, Google, Slack, Stripe, Tailscale), JWTs, `Authorization` headers, URL credentials, and explicit secret assignments from `fs_read`, `shell_exec`, aggregated MCP outputs, diffs, and errors before returning to the MCP client or logging to the stream.
@@ -95,7 +95,6 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 | --- | --- |
 | Claude (web) | Tested end to end: list/read/write/shell passed live |
 | Gemini (web) | Tested end to end, including compact mode (`deskdoor_read`/`deskdoor_act`) |
-| Grok (web) | Tested end to end: list/read/write passed live |
 | ChatGPT (web) | Not yet validated end to end — report issues |
 | Other MCP clients | Streamable HTTP; untested unless listed above |
 

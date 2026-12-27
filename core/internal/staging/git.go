@@ -1,6 +1,7 @@
 package staging
 
 import (
+	"sort"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -51,6 +52,7 @@ type ApplyResult struct {
 func runGit(ctx context.Context, dir string, stdin []byte, args ...string) (string, error) {
 	fullArgs := append([]string{"-C", dir}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
+	cmd.Env = cleanGitEnv()
 	configureCmd(cmd)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
@@ -286,4 +288,17 @@ func sanitizeTag(in string) string {
 		}
 	}
 	return b.String()
+}
+
+// cleanGitEnv: git filho sem segredos do ambiente do dono.
+func cleanGitEnv() []string {
+	allow := []string{"PATH", "PATHEXT", "HOME", "USER", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TERM"}
+	out := []string{}
+	for _, n := range allow {
+		if v, ok := os.LookupEnv(n); ok {
+			out = append(out, n+"="+v)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

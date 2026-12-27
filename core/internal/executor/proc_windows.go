@@ -25,6 +25,7 @@ func startPlatformProc(command, cwd string, asAdmin bool, _ *AdminVault, stdout,
 	wrapped := "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command
 	cmd := exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", wrapped)
 	cmd.Dir = cwd
+	cmd.Env = CleanEnv()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}

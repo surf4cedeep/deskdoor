@@ -23,6 +23,8 @@ func platformProtectedPaths() []string {
 			filepath.Join(home, ".config", "google-chrome"),
 			filepath.Join(home, ".config", "chromium"),
 			filepath.Join(home, ".mozilla"),
+			filepath.Join(home, ".local", "share", "1Password"),
+			filepath.Join(home, ".local", "share", "Bitwarden"),
 		)
 	}
 	return paths

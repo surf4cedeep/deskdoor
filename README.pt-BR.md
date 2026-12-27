@@ -23,7 +23,7 @@ Nada roda em segundo plano: sem daemon, sem inicialização automática, sem con
 - **Níveis de liberdade e policy fail-closed (`L0`–`L3`)**:
   - `L0_READ`: somente leitura dentro da pasta da sessão.
   - `L1_GUARDED`: escritas e comandos exigem aprovação explícita; a allowlist de sessão (**Permitir padrão**) aceita apenas comandos simples sem metacaracteres de shell, sem encadeamento/redirecionamento/subshell, sem path traversal ou caminhos absolutos, sem alvos sensíveis e sem shells/interpretadores.
-  - `L2_SCOPED`: automático dentro da pasta de trabalho; ações externas pedem aprovação.
+  - `L2_SCOPED`: automático para arquivos dentro da pasta; shell/proc_start sempre pedem aprovação, salvo allowlist segura sua; ações externas pedem aprovação.
   - `L3_UNCHAINED`: execução direta dentro do escopo; caminhos protegidos (`.env`, `.ssh`, `.aws`, chaves) permanecem bloqueados enquanto a trava estiver ativa, e o diretório de configuração do DeskDoor fica **sempre** bloqueado em todos os níveis.
 - **DLP na saída (redação de segredos)**:
   - Redige automaticamente chaves privadas (PEM), tokens de provedores (AWS, GitHub, OpenAI, Anthropic, Google, Slack, Stripe, Tailscale), JWTs, headers `Authorization`, credenciais em URLs e atribuições explícitas de segredos nas saídas de `fs_read`, `shell_exec`, MCPs agregados, diffs e erros antes de devolver ao cliente MCP ou gravar no stream.
@@ -95,7 +95,6 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 | --- | --- |
 | Claude (web) | Testado de ponta a ponta: listar/ler/escrever/shell ao vivo |
 | Gemini (web) | Testado de ponta a ponta, incluindo modo compacto (`deskdoor_read`/`deskdoor_act`) |
-| Grok (web) | Testado de ponta a ponta: listar/ler/escrever ao vivo |
 | ChatGPT (web) | Ainda não validado de ponta a ponta — reporte problemas |
 | Outros clientes MCP | Streamable HTTP; sem teste salvo os acima |
 

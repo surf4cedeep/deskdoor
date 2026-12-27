@@ -117,7 +117,7 @@ func IsProtectedWithConfig(canonicalPath, configDir, tsnetDir string) bool {
 	base := strings.ToLower(filepath.Base(canonicalPath))
 	if base == ".env" || strings.HasPrefix(base, ".env.") ||
 		strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") ||
-		base == "id_rsa" || base == "id_ed25519" {
+		base == "id_rsa" || base == "id_ed25519" || base == ".npmrc" || base == ".netrc" {
 		return true
 	}
 
@@ -144,6 +144,14 @@ func commonHomeProtected() []string {
 		filepath.Join(home, ".gnupg"),
 		filepath.Join(home, ".kube"),
 		filepath.Join(home, ".docker", "config.json"),
+		filepath.Join(home, ".azure"),
+		filepath.Join(home, ".config", "gcloud"),
+		filepath.Join(home, ".config", "gh"),
+		filepath.Join(home, ".config", "1Password"),
+		filepath.Join(home, ".config", "Bitwarden"),
+		filepath.Join(home, ".config", "op"),
+		filepath.Join(home, ".npmrc"),
+		filepath.Join(home, ".config", "npm"),
 	}
 }
 

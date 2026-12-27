@@ -150,7 +150,7 @@ func (c *StdioClient) Initialize(ctx context.Context) (ServerInfo, error) {
 		"capabilities":    map[string]any{}, // Só tools: sem sampling, sem roots, sem elicitation.
 		"clientInfo": map[string]any{
 			"name":    "deskdoor",
-			"version": "0.2.0",
+			"version": "0.1.0",
 		},
 	}
 	env, err := c.call(ctx, "initialize", params)

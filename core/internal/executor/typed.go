@@ -263,6 +263,7 @@ func runDirectBinary(ctx context.Context, cwd, bin string, args []string, timeou
 
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Dir = cwd
+	cmd.Env = CleanEnv()
 	configureTypedCmd(cmd)
 
 	outW := &cappedBuf{limit: maxTypedOutputBytes}

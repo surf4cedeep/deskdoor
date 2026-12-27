@@ -55,6 +55,7 @@ func runPlatformShell(
 	}
 
 	cmd.Dir = cwd
+	cmd.Env = CleanEnv()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

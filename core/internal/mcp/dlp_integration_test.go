@@ -44,7 +44,7 @@ func TestOutputDLPRedactsFSReadAndShellExecOverHTTP(t *testing.T) {
 	sess, err := mgr.Create(ipc.SessionCreatePayload{
 		Label:                "dlp-e2e",
 		WorkspaceRoot:        canonWS,
-		FreedomLevel:         ipc.FreedomScoped,
+		FreedomLevel:         ipc.FreedomUnchained, // L3: foco é DLP; L2 shell agora pede aprovação
 		TTLMinutes:           30,
 		ProtectedPathsLocked: true,
 	}, canonWS)

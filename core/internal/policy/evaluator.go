@@ -103,7 +103,7 @@ func Evaluate(req EvalRequest) EvalResult {
 			return EvalResult{Action: ActionAllow, OutsideWorkspace: outside}
 		}
 
-	case ipc.ToolTestRun, ipc.ToolCheckRun, ipc.ToolProcStart:
+	case ipc.ToolTestRun, ipc.ToolCheckRun:
 		if freedomLevel == ipc.FreedomRead {
 			return EvalResult{Action: ActionDeny, Reason: "test_run é bloqueado em L0_READ", OutsideWorkspace: outside}
 		}
@@ -130,6 +130,30 @@ func Evaluate(req EvalRequest) EvalResult {
 				Reason:           "cwd fora do workspace em L2_SCOPED",
 				OutsideWorkspace: true,
 			}
+		case ipc.FreedomUnchained:
+			return EvalResult{Action: ActionAllow, OutsideWorkspace: outside}
+		}
+
+	case ipc.ToolProcStart:
+		if freedomLevel == ipc.FreedomRead {
+			return EvalResult{Action: ActionDeny, Reason: "proc_start é bloqueado em L0_READ", OutsideWorkspace: outside}
+		}
+		if forceApprovalRemote {
+			return EvalResult{Action: ActionApprove, Reason: "sessão com MCP remoto força aprovação em proc_start", OutsideWorkspace: outside, SuggestedPattern: suggestCommandPattern(req.Command)}
+		}
+		switch freedomLevel {
+		case ipc.FreedomGuarded:
+			if !outside && s.MatchAllowPattern(req.Command) {
+				return EvalResult{Action: ActionAllow}
+			}
+			return EvalResult{Action: ActionApprove, Reason: "proc_start requer aprovação em L1_GUARDED", OutsideWorkspace: outside, SuggestedPattern: suggestCommandPattern(req.Command)}
+		case ipc.FreedomScoped:
+			// Shell em background é shell completo: cwd dentro não contém efeitos.
+			// Só allowlist segura aprovada pelo dono roda sem clique em L2.
+			if !outside && s.MatchAllowPattern(req.Command) {
+				return EvalResult{Action: ActionAllow}
+			}
+			return EvalResult{Action: ActionApprove, Reason: "proc_start requer aprovação em L2_SCOPED (shell completo)", OutsideWorkspace: outside, SuggestedPattern: suggestCommandPattern(req.Command)}
 		case ipc.FreedomUnchained:
 			return EvalResult{Action: ActionAllow, OutsideWorkspace: outside}
 		}
@@ -161,13 +185,15 @@ func Evaluate(req EvalRequest) EvalResult {
 				SuggestedPattern: suggested,
 			}
 		case ipc.FreedomScoped:
-			if !outside {
+			// Shell é completo: cwd dentro do workspace não contém os efeitos do comando.
+			// Só allowlist segura aprovada pelo dono roda sem clique em L2.
+			if !outside && s.MatchAllowPattern(req.Command) {
 				return EvalResult{Action: ActionAllow}
 			}
 			return EvalResult{
 				Action:           ActionApprove,
-				Reason:           "cwd fora do workspace em L2_SCOPED",
-				OutsideWorkspace: true,
+				Reason:           "shell_exec requer aprovação em L2_SCOPED (shell completo)",
+				OutsideWorkspace: outside,
 				SuggestedPattern: suggested,
 			}
 		case ipc.FreedomUnchained:
