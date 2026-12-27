@@ -6,10 +6,6 @@
 
 **Close the door, everything stops.**
 
-![DeskDoor settings](assets/settings.png)
-
-![DeskDoor installer](assets/installer.png)
-
 Local MCP gateway with an embedded Tailscale node (`tsnet` + Funnel), per-session MCP aggregation, OS-vault secret storage, and explicit operator control.
 
 Nothing runs in the background: no daemon, no auto-start, no silent connections. The tunnel only turns on when you create a session, auto-sleeps when all sessions close, and tears down every child process tree when you close the app or hit **STOP ALL**.
