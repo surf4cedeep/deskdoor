@@ -52,20 +52,6 @@ Os limites, na cara:
 
 Apoio: USDT na BNB Smart Chain (BEP20) — `0x4f4317c9F60CF49f233B181850424a4FF1A103D5`
 
-## DeskDoor vs OpenBot vs Opensky
-
-Ferramentas diferentes, sendo honesto. O OpenBot roda um time de agentes locais; o Opensky controla o desktop por voz; o DeskDoor deixa as IAs web que você já usa trabalharem no seu PC, no nível que você controla.
-
-| | DeskDoor | [OpenBot](https://github.com/openbot-hub/openbot) | [Opensky](https://github.com/saadkamal/opensky) |
-|---|---|---|---|
-| O que é | Gateway MCP pra IAs web | Time de agentes locais num workspace | Controle do desktop por voz ou texto |
-| Quem trabalha | Gemini, Claude, ChatGPT, Grok no navegador | Codex, Claude Code, Gemini, Grok locais | ChatGPT/Gemini Live, sua chave ou modelos locais |
-| Permissão | Níveis L0–L3 por sessão, aprovação no painel | Acesso total por padrão; limite por agente nas configurações | Pergunta antes de enviar, comprar, apagar, mover |
-| Fechado, roda o quê | Nada. Sem daemon, sem inicialização | App desktop local-first | Abrir no login opcional, atualização automática |
-| Plataformas | Windows, Linux | macOS, Windows, Linux | macOS, Windows, Linux |
-| Licença | Apache-2.0 (open-core) | PolyForm Noncommercial | MIT |
-| Release | Ainda não — compile do código | Instaladores, releases frequentes | Instaladores assinados, atualização automática |
-
 ## Perguntas
 
 **Roda em segundo plano?**
