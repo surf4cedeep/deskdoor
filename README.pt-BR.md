@@ -77,28 +77,9 @@ Ainda não. Compile abaixo; a primeira release sai anunciada aqui.
 Go 1.23+, Node.js 20+, Rust stable e os pré-requisitos do Tauri v2.
 
 ```bash
-cd core && go mod tidy && cd ..
 npm --prefix desktop install
 npm run build:core
-npm run test:core
-npm run vet:core
 npm run dev
-```
-
-Servidor MCP local sem túnel:
-
-```bash
-cd core
-go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
-```
-
-## Estrutura
-
-```text
-core/      núcleo Go: sessões, política, aprovações, MCP, túnel
-desktop/   app Tauri: painel, seletor de pasta, atalho global, bandeja
-scripts/   build do sidecar
-assets/    capa e imagem do painel
 ```
 
 ## Do criador
