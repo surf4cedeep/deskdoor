@@ -10,6 +10,8 @@ Local MCP gateway with an embedded Tailscale node (`tsnet` + Funnel), per-sessio
 
 Nothing runs in the background: no daemon, no auto-start, no silent connections. The tunnel only turns on when you create a session, auto-sleeps when all sessions close, and tears down every child process tree when you close the app or hit **STOP ALL**.
 
+![DeskDoor panel](assets/panel.svg)
+
 ## What is implemented today
 
 - **Embedded ingress (`tsnet` + Funnel or Zero-Config Relay)**:

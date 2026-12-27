@@ -10,6 +10,8 @@ Gateway local MCP com nó Tailscale embutido (`tsnet` + Funnel), agregação de 
 
 Nada roda em segundo plano: sem daemon, sem inicialização automática, sem conexões silenciosas. O túnel só liga quando você cria uma sessão, entra em auto-sleep quando todas as sessões fecham e derruba toda árvore de processos filhos ao fechar o aplicativo ou acionar **STOP ALL**.
 
+![Painel do DeskDoor](assets/panel.svg)
+
 ## O que está implementado hoje
 
 - **Ingresso embutido (`tsnet` + Funnel ou Relay zero-config)**:
