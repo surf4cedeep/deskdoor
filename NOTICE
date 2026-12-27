@@ -1,0 +1,11 @@
+DeskDoor
+Copyright 2026 Surface Group
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Open-core: this repository is the open core. Premium features, when they
+exist, live outside it under their own terms.
+
+Among what DeskDoor carries under other licenses:
+- tailscale.com/tsnet, BSD 3-Clause
+- Bundled fonts keep their own licenses where they ship
