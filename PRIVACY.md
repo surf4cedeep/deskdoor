@@ -12,6 +12,9 @@ DeskDoor has no telemetry, no analytics and no account of its own.
   and whatever it reads or runs inside that grant. That content goes to
   the AI provider you connected, under their terms — DeskDoor does not
   add a copy anywhere else.
+- Optional relay mode sends session traffic through the relay URL you
+  configured (self-hosted `deskdoor-relay` keeps tunnels in RAM only,
+  no payload logs). No hosted DeskDoor relay exists today.
 - Settings stay in the app's local data folder on your machine.
 
 If a future premium feature ever changes any of this, it will say so

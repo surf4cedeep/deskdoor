@@ -24,4 +24,3 @@ func (v *AdminVault) Unlock(_ context.Context, _ string) (ipc.AdminStatusPayload
 	}
 	return v.Status(), errors.New("no Windows, clique em Admin (UAC) para elevar o DeskDoor")
 }
-

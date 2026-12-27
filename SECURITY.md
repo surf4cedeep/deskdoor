@@ -9,6 +9,9 @@ to the machine, because at L3 it is one.
   AI you trust, on a folder you chose.
 - Protected paths (`.ssh`, `.aws`, `.env`, key files) stay locked unless
   you unlock them for that session.
+- Output DLP redacts known secret formats on the way out; it is a
+  safety net, not a guarantee — unformatted/encoded secrets can pass.
+- Aggregated MCP tools are schema-pinned; drift blocks until re-approved.
 - `Ctrl+Alt+Shift+K` or STOP ALL cuts everything at once.
 
 Found a hole? Open a private security advisory on GitHub, or an issue

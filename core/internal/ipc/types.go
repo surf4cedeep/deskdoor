@@ -27,10 +27,26 @@ const (
 type ToolName string
 
 const (
-	ToolFSList    ToolName = "fs_list"
-	ToolFSRead    ToolName = "fs_read"
-	ToolFSWrite   ToolName = "fs_write"
-	ToolShellExec ToolName = "shell_exec"
+	ToolFSList          ToolName = "fs_list"
+	ToolFSRead          ToolName = "fs_read"
+	ToolFSSearch        ToolName = "fs_search"
+	ToolFSWrite         ToolName = "fs_write"
+	ToolGitRead         ToolName = "git_read"
+	ToolTestRun         ToolName = "test_run"
+	ToolBlackboardRead  ToolName = "blackboard_read"
+	ToolBlackboardWrite ToolName = "blackboard_write"
+	ToolSessionHandoff  ToolName = "session_handoff"
+	ToolShellExec       ToolName = "shell_exec"
+	ToolFSGlob          ToolName = "fs_glob"
+	ToolFSPatch         ToolName = "fs_patch"
+	ToolFSManage        ToolName = "fs_manage"
+	ToolProcStart       ToolName = "proc_start"
+	ToolProcRead        ToolName = "proc_read"
+	ToolProcStop        ToolName = "proc_stop"
+	ToolFSReadImage     ToolName = "fs_read_image"
+	ToolCheckRun        ToolName = "check_run"
+	ToolDeskdoorRead    ToolName = "deskdoor_read"
+	ToolDeskdoorAct     ToolName = "deskdoor_act"
 )
 
 type ApprovalDecision string
@@ -80,17 +96,26 @@ type IngressAuthKeyPayload struct {
 	AuthKey string `json:"auth_key"`
 }
 
+type IngressResetNodePayload struct {
+	Confirm bool `json:"confirm"`
+}
+
 type AdminUnlockPayload struct {
 	Password string `json:"password,omitempty"` // opcional se NOPASSWD no Linux
 }
 
 type SessionCreatePayload struct {
-	Label                string       `json:"label"`
-	WorkspaceRoot        string       `json:"workspace_root"`
-	FreedomLevel         FreedomLevel `json:"freedom_level"`
-	TTLMinutes           int          `json:"ttl_minutes"` // 0 = sem limite (até fechar)
-	ProtectedPathsLocked bool         `json:"protected_paths_locked"`
-	AdminMode            bool         `json:"admin_mode"`
+	Label                  string       `json:"label"`
+	WorkspaceRoot          string       `json:"workspace_root"`
+	FreedomLevel           FreedomLevel `json:"freedom_level"`
+	TTLMinutes             int          `json:"ttl_minutes"` // 0 = sem limite (até fechar)
+	ProtectedPathsLocked   bool         `json:"protected_paths_locked"`
+	AdminMode              bool         `json:"admin_mode"`
+	UpstreamIDs            []string     `json:"upstream_ids,omitempty"`
+	AllowAutoWithRemoteMCP bool         `json:"allow_auto_with_remote_mcp,omitempty"`
+	GitStaging             bool         `json:"git_staging,omitempty"`
+	CompactTools           bool         `json:"compact_tools,omitempty"`
+	MultiAI                bool         `json:"multi_ai,omitempty"`
 }
 
 type SessionUpdatePayload struct {
@@ -103,6 +128,10 @@ type SessionUpdatePayload struct {
 }
 
 type SessionKillPayload struct {
+	SessionID string `json:"session_id"`
+}
+
+type SessionStagingPayload struct {
 	SessionID string `json:"session_id"`
 }
 
@@ -158,21 +187,54 @@ type ClientInfo struct {
 	UserAgent  string `json:"user_agent,omitempty"`
 }
 
+type SessionUpstreamStatus struct {
+	ID           string `json:"id"`
+	Alias        string `json:"alias"`
+	Transport    string `json:"transport"` // "stdio" | "http"
+	Status       string `json:"status"`    // "CONNECTED" | "DEGRADED" | "DRIFT_BLOCKED" | "BLOCKED_UAC"
+	EnabledTools int    `json:"enabled_tools"`
+	DriftCount   int    `json:"drift_count,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+type PinDriftPayload struct {
+	SessionID       string          `json:"session_id,omitempty"`
+	UpstreamID      string          `json:"upstream_id"`
+	UpstreamAlias   string          `json:"upstream_alias"`
+	ToolName        string          `json:"tool_name"`
+	ExposedName     string          `json:"exposed_name"`
+	PinnedSHA256    string          `json:"pinned_sha256"`
+	LiveSHA256      string          `json:"live_sha256"`
+	Diff            string          `json:"diff"`
+	LiveDescription string          `json:"live_description"`
+	LiveInputSchema json.RawMessage `json:"live_input_schema"`
+}
+
 type SessionView struct {
-	ID                   string           `json:"id"`
-	Label                string           `json:"label"`
-	MCPURL               string           `json:"mcp_url"`
-	WorkspaceRoot        string           `json:"workspace_root"`
-	FreedomLevel         FreedomLevel     `json:"freedom_level"`
-	ProtectedPathsLocked bool             `json:"protected_paths_locked"`
-	AdminMode            bool             `json:"admin_mode"`
-	CreatedAt            string           `json:"created_at"`
-	ExpiresAt            string           `json:"expires_at"` // vazio = sem limite (∞)
-	ConnectionState      SessionConnState `json:"connection_state"`
-	Client               *ClientInfo      `json:"client,omitempty"`
-	RejectedRequests     int              `json:"rejected_requests"`
-	ActiveProcs          int              `json:"active_procs"`
-	SessionAllowlist     []string         `json:"session_allowlist"`
+	ID                     string                  `json:"id"`
+	Label                  string                  `json:"label"`
+	MCPURL                 string                  `json:"mcp_url"`
+	WorkspaceRoot          string                  `json:"workspace_root"`
+	FreedomLevel           FreedomLevel            `json:"freedom_level"`
+	ProtectedPathsLocked   bool                    `json:"protected_paths_locked"`
+	AdminMode              bool                    `json:"admin_mode"`
+	CreatedAt              string                  `json:"created_at"`
+	ExpiresAt              string                  `json:"expires_at"` // vazio = sem limite (∞)
+	ConnectionState        SessionConnState        `json:"connection_state"`
+	Client                 *ClientInfo             `json:"client,omitempty"`
+	RejectedRequests       int                     `json:"rejected_requests"`
+	ActiveProcs            int                     `json:"active_procs"`
+	SessionAllowlist       []string                `json:"session_allowlist"`
+	UpstreamIDs            []string                `json:"upstream_ids,omitempty"`
+	HasRemoteMCP           bool                    `json:"has_remote_mcp"`
+	AllowAutoWithRemoteMCP bool                    `json:"allow_auto_with_remote_mcp"`
+	GitStaging             bool                    `json:"git_staging,omitempty"`
+	CompactTools           bool                    `json:"compact_tools,omitempty"`
+	MultiAI                bool                    `json:"multi_ai,omitempty"`
+	OriginalWorkspaceRoot  string                  `json:"original_workspace_root,omitempty"`
+	StagingBranch          string                  `json:"staging_branch,omitempty"`
+	Upstreams              []SessionUpstreamStatus `json:"upstreams,omitempty"`
+	PinDrifts              []PinDriftPayload       `json:"pin_drifts,omitempty"`
 }
 
 type SessionRemovedPayload struct {
@@ -181,18 +243,23 @@ type SessionRemovedPayload struct {
 }
 
 type ApprovalRequestPayload struct {
-	ID               string   `json:"id"`
-	SessionID        string   `json:"session_id"`
-	Tool             ToolName `json:"tool"`
-	Summary          string   `json:"summary"`
-	CWD              string   `json:"cwd,omitempty"`
-	Command          string   `json:"command,omitempty"`
-	Path             string   `json:"path,omitempty"`
-	Diff             string   `json:"diff,omitempty"`
-	OutsideWorkspace bool     `json:"outside_workspace"`
-	SuggestedPattern string   `json:"suggested_pattern,omitempty"`
-	CreatedAt        string   `json:"created_at"`
-	ExpiresAt        string   `json:"expires_at"`
+	ID                string   `json:"id"`
+	SessionID         string   `json:"session_id"`
+	Tool              ToolName `json:"tool"`
+	Summary           string   `json:"summary"`
+	CWD               string   `json:"cwd,omitempty"`
+	Command           string   `json:"command,omitempty"`
+	Path              string   `json:"path,omitempty"`
+	Diff              string   `json:"diff,omitempty"`
+	OutsideWorkspace  bool     `json:"outside_workspace"`
+	SuggestedPattern  string   `json:"suggested_pattern,omitempty"`
+	UpstreamAlias     string   `json:"upstream_alias,omitempty"`
+	UpstreamTransport string   `json:"upstream_transport,omitempty"`
+	UpstreamTool      string   `json:"upstream_tool,omitempty"`
+	Arguments         string   `json:"arguments,omitempty"`
+	Irreversible      bool     `json:"irreversible,omitempty"`
+	CreatedAt         string   `json:"created_at"`
+	ExpiresAt         string   `json:"expires_at"`
 }
 
 type ApprovalResolvedPayload struct {
@@ -202,22 +269,24 @@ type ApprovalResolvedPayload struct {
 }
 
 type StreamEntryPayload struct {
-	ID         string    `json:"id"`
-	SessionID  string    `json:"session_id,omitempty"`
-	Kind       string    `json:"kind"`   // "tool" | "security_alert" | "undo" | "system"
-	Status     string    `json:"status"` // "running" | "ok" | "denied" | "error"
-	Tool       *ToolName `json:"tool,omitempty"`
-	Summary    string    `json:"summary"`
-	CWD        string    `json:"cwd,omitempty"`
-	Command    string    `json:"command,omitempty"`
-	Path       string    `json:"path,omitempty"`
-	Diff       string    `json:"diff,omitempty"`
-	Stdout     string    `json:"stdout,omitempty"`
-	Stderr     string    `json:"stderr,omitempty"`
-	ExitCode   *int      `json:"exit_code,omitempty"`
-	DurationMS *int64    `json:"duration_ms,omitempty"`
-	Truncated  bool      `json:"truncated,omitempty"`
-	Reversible bool      `json:"reversible,omitempty"`
-	Reverted   bool      `json:"reverted,omitempty"`
+	ID                string    `json:"id"`
+	SessionID         string    `json:"session_id,omitempty"`
+	Kind              string    `json:"kind"`   // "tool" | "security_alert" | "undo" | "system"
+	Status            string    `json:"status"` // "running" | "ok" | "denied" | "error"
+	Tool              *ToolName `json:"tool,omitempty"`
+	Summary           string    `json:"summary"`
+	CWD               string    `json:"cwd,omitempty"`
+	Command           string    `json:"command,omitempty"`
+	Path              string    `json:"path,omitempty"`
+	Diff              string    `json:"diff,omitempty"`
+	Stdout            string    `json:"stdout,omitempty"`
+	Stderr            string    `json:"stderr,omitempty"`
+	ExitCode          *int      `json:"exit_code,omitempty"`
+	DurationMS        *int64    `json:"duration_ms,omitempty"`
+	Truncated         bool      `json:"truncated,omitempty"`
+	Reversible        bool      `json:"reversible,omitempty"`
+	Reverted          bool      `json:"reverted,omitempty"`
+	UpstreamAlias     string    `json:"upstream_alias,omitempty"`
+	UpstreamTransport string    `json:"upstream_transport,omitempty"`
+	UpstreamTool      string    `json:"upstream_tool,omitempty"`
 }
-

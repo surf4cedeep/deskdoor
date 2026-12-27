@@ -2,26 +2,23 @@
 
 No dates. Order is intent, not a promise.
 
-## Next
+## Before first public release
 
-- First release: solid installer for Windows, Linux build beside it.
-- Release notes and checksums published with the binaries.
+- Maintainer generates the offline Ed25519 update-signing key, hosts the
+  signed manifest, and injects public key + manifest URL into the
+  release build (see `docs/RELEASING.md`). Until then updates fail closed.
+- Native Linux desktop runtime acceptance.
+- Real UAC/admin acceptance on Windows.
+- Short demo video in the README (placeholder there today).
 
 ## After that
 
-- Funnel setup guidance inside the app, so the one-time ACL step is
-  hard to get wrong.
-- More of the panel text in English where internals still speak
-  Portuguese.
-
-## Ideas, not decided
-
-- Aggregating other local MCP servers behind the same door.
-- Premium features outside this repo, paying for the road. The core
-  here stays open and complete for what it does.
+- Hosted zero-config relay, only if revenue covers it. Self-hosted
+  `deskdoor-relay` and Tailscale Funnel work today at no cost.
+- Code signing for the Windows installer when adoption justifies it.
 
 ## Not planned
 
 - Running in the background or starting with the system. Nothing
   starts on its own — that is the product.
-- A DeskDoor account or cloud. Your machine, your tailnet.
+- A DeskDoor account or cloud. Your machine, your tailnet (or your relay).

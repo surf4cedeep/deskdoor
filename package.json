@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "npm --prefix desktop run tauri dev",
-    "build": "npm --prefix desktop run tauri build",
+    "build": "npm --prefix desktop run tauri build -- --no-bundle && node scripts/build-installer.mjs",
+    "build:desktop": "npm --prefix desktop run tauri build -- --no-bundle",
+    "build:installer": "node scripts/build-installer.mjs",
     "build:core": "node scripts/build-core.mjs",
     "test:core": "go -C core test -v ./...",
     "vet:core": "node -e \"const {execSync}=require('node:child_process'); for (const os of ['linux','windows']) execSync('go vet ./...', {cwd:'core', env:{...process.env, GOOS:os}, stdio:'inherit'});\""

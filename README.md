@@ -1,87 +1,126 @@
-<p align="center"><img src="assets/cover.svg" alt="DeskDoor" width="720"></p>
+<p align="center"><img src="assets/cover.png" alt="DeskDoor" width="1280"></p>
 
-<h1 align="center">The best alternative for external functions</h1>
+# DeskDoor
 
-<p align="center"><b>Your web AIs working on your PC — at the freedom level you pick. Free and open.</b><br>
-Gemini, Claude, ChatGPT and Grok on your own machine, no copy-pasting prompts. Close the window and everything stops: tunnel, sessions, child processes.</p>
+[Português (BR)](README.pt-BR.md)
 
-<p align="center"><a href="README.pt-BR.md">Português</a> · <a href="#download">Download</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="SECURITY.md">Security</a></p>
+**Close the door, everything stops.**
 
-<p align="center">
-<img src="https://github.com/surf4cedeep/deskdoor/actions/workflows/ci.yml/badge.svg" alt="CI">
-<img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0">
-<img src="https://img.shields.io/badge/release-none%20yet-lightgrey" alt="No release yet">
-</p>
+![DeskDoor settings](assets/settings.png)
 
-<p align="center"><img src="assets/panel.svg" alt="DeskDoor panel" width="880"></p>
+![DeskDoor installer](assets/installer.png)
 
-A local MCP gateway with an embedded tunnel and full owner control. You open it, you pick the folder and the level, the AI works. You close it, it is gone. No daemon, no startup entry, no telemetry.
+Local MCP gateway with an embedded Tailscale node (`tsnet` + Funnel), per-session MCP aggregation, OS-vault secret storage, and explicit operator control.
 
-## Download
+Nothing runs in the background: no daemon, no auto-start, no silent connections. The tunnel only turns on when you create a session, auto-sleeps when all sessions close, and tears down every child process tree when you close the app or hit **STOP ALL**.
 
-There is no release yet — no installer, no signed binary, no auto-update. Until the first release lands here, build it from source below. Anything else claiming to be a DeskDoor download is not from us.
+## What is implemented today
 
-## How it works
+- **Embedded ingress (`tsnet` + Funnel or Zero-Config Relay)**:
+  - Runs embedded inside `deskdoor-core`; keeps node identity across sessions and restarts, with one-click **Create new node** reset in Settings.
+  - Optional **Zero-Config Relay** mode (`--relay-url` / `DESKDOOR_RELAY_URL` or in the Connect screen) backed by the included in-RAM `deskdoor-relay` server (`core/cmd/deskdoor-relay`) — no Tailscale account, DNS, or ACL needed, still auto-sleeping OFFLINE with zero background tunnels.
+  - Fast stale/deleted-node detection (`NODE_STATE_STALE` / `NODE_NEEDS_MACHINE_AUTH`) with actionable cause + next step in PT and EN.
+  - Pre-warms and validates the Let's Encrypt TLS certificate with retry before exposing the public URL.
+  - Streamable HTTP MCP endpoint (`/mcp/<token>`) supporting `initialize` protocol negotiation, `tools/list`, `tools/call`, SSE streams, JSON-RPC batches, CORS preflight, and clean `404` on `/.well-known/*` OAuth discovery probes.
+- **Freedom levels & fail-closed policy (`L0`–`L3`)**:
+  - `L0_READ`: read-only inside the session workspace.
+  - `L1_GUARDED`: writes and shell commands require explicit approval; session allowlist (`Allow pattern`) is restricted to simple, non-chained commands without shell metacharacters, path traversal, absolute paths, sensitive targets, or shell/interpreter binaries.
+  - `L2_SCOPED`: automatic inside the workspace; external paths require approval.
+  - `L3_UNCHAINED`: direct execution inside scope; protected paths (`.env`, `.ssh`, `.aws`, keys) remain blocked while locked, and the DeskDoor config directory is **always** blocked at every level.
+- **Output DLP (secret redaction)**:
+  - Automatically redacts private keys (PEM), provider tokens (AWS, GitHub, OpenAI, Anthropic, Google, Slack, Stripe, Tailscale), JWTs, `Authorization` headers, URL credentials, and explicit secret assignments from `fs_read`, `shell_exec`, aggregated MCP outputs, diffs, and errors before returning to the MCP client or logging to the stream.
+- **Git Staging Workspace (optional per session)**:
+  - Runs the session inside an ephemeral `git worktree` (`deskdoor/stage-*`) keeping the real repository untouched until the owner explicitly runs **Apply** (validated with `git apply --check`) or **Discard**; closing the session or triggering **STOP ALL** removes the worktree and branch with zero orphans.
+- **Typed shell-less tools (`fs_search`, `git_read`, `test_run`)**:
+  - Pure-Go workspace search (`fs_search`, automatically skipping protected paths), read-only typed Git (`git_read`: `status`, `diff`, `log`, `branch`), and typed test runners (`test_run`: `go`, `cargo`, `npm`, `pytest`) executed directly without spawning any shell, with strict argument validation and output DLP.
+- **In-RAM Blackboard & Session Handoff (`blackboard_read`, `blackboard_write`, `session_handoff`)**:
+  - Ephemeral per-workspace shared notes and structured handoff bundles (summary, next steps, blackboard snapshot, recent activity) kept 100% in RAM with DLP redaction — ready to transfer work between AI clients and wiped immediately on **STOP ALL** or shutdown.
+- **Full action set**: `fs_glob` (gitignore-aware), `fs_search` with `file_glob`/`context_lines`/`files_only`, batch `fs_read`, atomic multi-file `fs_patch`, `fs_manage` (delete/move), background processes (`proc_start`/`proc_read`/`proc_stop`, killed on STOP ALL/close), `fs_read_image` (resized MCP image block), and `check_run` presets (`build`/`typecheck`/`lint`/`test`) or configurable `bin`+`args` — all under the same policy/approval/DLP/staging. Optional **compact mode** exposes only `deskdoor_read` + `deskdoor_act` so web AIs ask permission once; solo sessions hide blackboard/handoff.
+- **Signed, User-Approved Updates (`core/internal/updater` + `core/cmd/deskdoor-sign`)**:
+  - Checks only while the app is open on explicit user action in Settings (zero background daemon or scheduled task); verifies Ed25519 manifest signature, blocks downgrades, requires explicit user approval before download, and verifies artifact SHA-256 + size in constant time.
+- **MCP aggregation (local `stdio` + remote Streamable HTTP)**:
+  - Persisted catalog (`upstreams.json`, `0600`) with ephemeral per-session runtime; servers only start when checked at session creation.
+  - Mandatory `alias__` tool prefixing (reserved names blocked; never overrides `fs_list`, `fs_read`, `fs_write`, `shell_exec`).
+  - Per-tool `enabled` + `require_approval` review (default: approve all; disabled tools are omitted from `tools/list`).
+  - SHA-256 pinning of `name`/`description`/`inputSchema` with automatic blocking and diff-based re-approval on drift.
+  - Tools only (`sampling` rejected; `resources` and `prompts` omitted).
+  - Credentials stored exclusively in the OS vault (Windows DPAPI / Linux Secret Service, fail-closed if unavailable) and resolved in RAM only.
+  - Local `stdio` MCPs start from a clean environment, run inside Job Objects / process groups, and are blocked when DeskDoor runs elevated (UAC/root).
+  - Sessions with any remote HTTP MCP force approval on `shell_exec` and `fs_write` unless explicitly unlocked by checkbox.
+- **Desktop app & Windows installer**:
+  - Tauri v2 + React desktop UI (PT-BR and EN) with custom frameless titlebar, chronological execution stream, file-write undo, and global panic shortcut `Ctrl+Alt+Shift+K` (**STOP ALL**).
+  - Standalone Windows installer (`DeskDoor-Setup.exe`) with silent install/uninstall and zero background services.
 
-- **Sessions** with a freedom level (L0–L3), a working folder and a lifetime you choose. No forced limit.
-- **Approvals** in the panel for the guarded levels: you see the exact command or diff first.
-- **Stream** of every action, with undo for file writes. Snapshots live in RAM only.
-- **STOP ALL** cuts everything: network, sessions and process trees. Global shortcut `Ctrl+Alt+Shift+K`.
-- **Tray mode** if you want it out of the way.
-- Windows and Linux. The interface follows your system language: Portuguese, or English for everything else.
+## Prerequisites (building from source)
 
-| Level | What the AI can do |
-|---|---|
-| L0 READ | Read inside the folder. No shell. |
-| L1 GUARDED | Read freely; writes and shell ask first. |
-| L2 SCOPED | Work inside the folder; outside, sudo and destructive actions ask. |
-| L3 UNCHAINED | Maximum permission, admin, same user. Like your SSH. |
+- Go 1.23+
+- Node.js 20+
+- Rust (stable) + Tauri v2 prerequisites for Windows or Linux
+- A Tailscale account with **MagicDNS**, **HTTPS Certificates**, and **Funnel** enabled in the Tailnet ACL
 
-Protected paths (`.ssh`, `.aws`, `.env`, keys, browser profiles) stay locked unless you explicitly unlock them for a session.
-
-## What it costs, and what it needs
-
-Open-core. The core in this repository is open under Apache-2.0 and free. Premium features, when they exist, live outside this repo and pay for the road — nothing here is crippled to sell them.
-
-The honest limits, up front:
-
-- You need a **Tailscale account** with MagicDNS, HTTPS Certificates and Funnel allowed in the ACL — set up once, in your own account. Tailscale itself does not need to be installed; the node ships inside the app.
-- A session link at L3 is a key to the machine. Treat it like one.
-- No macOS build. Windows and Linux only.
-- No release yet, so no installer and no auto-update. Building needs Go, Node and Rust (below).
-
-Support: USDT on BNB Smart Chain (BEP20) — `0x4f4317c9F60CF49f233B181850424a4FF1A103D5`
-
-## FAQ
-
-**Does it run in the background?**
-No. Nothing starts on its own. Closing the window kills the tunnel, the sessions and every child process. Tray mode exists only while you keep it open.
-
-**Do I need to install Tailscale?**
-No, the node is embedded. You do need a Tailscale account with Funnel allowed in your ACL, once.
-
-**What can the AI touch?**
-Only what the level allows, inside the folder you picked. Protected paths stay locked unless you unlock them for that session. L3 is maximum permission with admin — hand it only to an AI you trust.
-
-**Can I undo what it did?**
-File writes can be reverted from the stream. Snapshots live in RAM only, so undo ends when the session ends.
-
-**What does it cost?**
-The core is free and open. Premium, when it exists, lives outside this repo. Your web AI plan is yours — DeskDoor adds no model bill.
-
-**Is there a download?**
-Not yet. Build from source below; the first release will be announced here.
-
-## Build
-
-Go 1.23+, Node.js 20+, Rust stable and the Tauri v2 prerequisites.
+## Build & test
 
 ```bash
+# 1. Go dependencies, tests, and cross-OS vet
+cd core
+go test -v ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+GOOS=linux GOARCH=amd64 go vet ./...
+cd ..
+
+# 2. Desktop frontend dependencies, typecheck, and bundle
 npm --prefix desktop install
+npm --prefix desktop exec tsc -- --noEmit
+npm --prefix desktop run build
+
+# 3. Build Go sidecar for current target
 npm run build:core
+
+# 4. Run in development mode
 npm run dev
 ```
 
-## From the creator
+## Local MCP server test without Tailscale
 
-Fiz o DeskDoor porque eu precisava em um caso específico. E talvez te ajude. É aberto, é simples, e roda só quando você abre. Se te ajudar, apoia aí. Na raiz o caminho é livre.
+```bash
+cd core
+go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
+```
+
+## Global panic shortcut
+
+- `Ctrl+Alt+Shift+K`: triggers **STOP ALL** directly in the Go core (closes the tunnel, clears in-memory sessions, disconnects aggregated MCPs, and kills all child process trees).
+
+## Connector matrix (honest status)
+
+| Client | Status |
+| --- | --- |
+| Claude (web) | Tested end to end: list/read/write/shell passed live |
+| Gemini (web) | Tested end to end, including compact mode (`deskdoor_read`/`deskdoor_act`) |
+| ChatGPT (web) | Not yet validated end to end — report issues |
+| Other MCP clients | Streamable HTTP; untested unless listed above |
+
+## Tailscale Funnel in 60 seconds
+
+1. In the Tailscale admin console, enable **MagicDNS** and **HTTPS
+   Certificates** for your tailnet.
+2. In **Access controls**, allow Funnel for your user, e.g. merge into
+   your policy: `"nodeAttrs": [{ "target": ["autogroup:member"], "attr": ["funnel"] }]`
+   (narrow the target to your own user/tag if you prefer).
+3. Open DeskDoor, create a session, paste the session URL into your AI
+   client. No separate Tailscale install: the node is embedded.
+
+Prefer no Tailscale account? Run the included `deskdoor-relay` on a
+machine you control and point DeskDoor at its HTTPS URL. There is no
+hosted DeskDoor relay today.
+
+## Demo
+
+<!-- TODO(maintainer): short demo video/GIF goes here. Not recorded yet. -->
+Demo video: not recorded yet.
+
+## Updates
+
+Signed, user-approved only, and fail-closed until a release build
+injects the maintainer public key + manifest URL. See
+[docs/RELEASING.md](docs/RELEASING.md).

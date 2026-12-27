@@ -17,11 +17,12 @@ const (
 )
 
 type EvalRequest struct {
-	Session  *session.Session
-	Tool     ipc.ToolName
-	Path     string // já canonicalizado (ou cwd para shell_exec)
-	Command  string // apenas para shell_exec
-	TsnetDir string
+	Session   *session.Session
+	Tool      ipc.ToolName
+	Path      string // já canonicalizado (ou cwd para shell_exec)
+	Command   string // apenas para shell_exec
+	ConfigDir string // diretório inteiro de config do DeskDoor (sempre protegido)
+	TsnetDir  string
 }
 
 type EvalResult struct {
@@ -34,10 +35,21 @@ type EvalResult struct {
 func Evaluate(req EvalRequest) EvalResult {
 	s := req.Session
 	workspaceRoot, freedomLevel, protectedLocked := s.PolicySnapshot()
+	hasRemoteMCP, allowAutoRemote := s.RemoteMCPPolicy()
+	forceApprovalRemote := hasRemoteMCP && !allowAutoRemote
 	outside := !IsWithin(workspaceRoot, req.Path)
 
+	// Diretório inteiro de configuração do DeskDoor é sempre blindado (jamais destravável por sessão).
+	if IsDeskDoorConfigPath(req.Path, req.ConfigDir, req.TsnetDir) {
+		return EvalResult{
+			Action:           ActionDeny,
+			Reason:           "diretório de configuração do DeskDoor é sempre protegido no policy",
+			OutsideWorkspace: outside,
+		}
+	}
+
 	// Trava rígida de protected_paths: bloqueia até em L3 enquanto estiver travada.
-	if protectedLocked && IsProtected(req.Path, req.TsnetDir) {
+	if protectedLocked && IsProtectedWithConfig(req.Path, req.ConfigDir, req.TsnetDir) {
 		return EvalResult{
 			Action:           ActionDeny,
 			Reason:           "caminho protegido bloqueado pela sessão (protected_paths_locked)",
@@ -46,7 +58,16 @@ func Evaluate(req EvalRequest) EvalResult {
 	}
 
 	switch req.Tool {
-	case ipc.ToolFSList, ipc.ToolFSRead:
+	case ipc.ToolBlackboardRead:
+		return EvalResult{Action: ActionAllow}
+
+	case ipc.ToolBlackboardWrite, ipc.ToolSessionHandoff:
+		if freedomLevel == ipc.FreedomRead {
+			return EvalResult{Action: ActionDeny, Reason: "L0_READ bloqueia escrita no blackboard/handoff"}
+		}
+		return EvalResult{Action: ActionAllow}
+
+	case ipc.ToolFSList, ipc.ToolFSRead, ipc.ToolFSSearch, ipc.ToolGitRead, ipc.ToolFSGlob, ipc.ToolFSReadImage, ipc.ToolProcRead:
 		if !outside {
 			return EvalResult{Action: ActionAllow}
 		}
@@ -59,10 +80,18 @@ func Evaluate(req EvalRequest) EvalResult {
 			return EvalResult{Action: ActionAllow, OutsideWorkspace: true}
 		}
 
-	case ipc.ToolFSWrite:
-		switch freedomLevel {
-		case ipc.FreedomRead:
+	case ipc.ToolFSWrite, ipc.ToolFSPatch, ipc.ToolFSManage:
+		if freedomLevel == ipc.FreedomRead {
 			return EvalResult{Action: ActionDeny, Reason: "L0_READ bloqueia qualquer escrita", OutsideWorkspace: outside}
+		}
+		if forceApprovalRemote {
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "sessão com MCP remoto força aprovação em fs_write",
+				OutsideWorkspace: outside,
+			}
+		}
+		switch freedomLevel {
 		case ipc.FreedomGuarded:
 			return EvalResult{Action: ActionApprove, Reason: "escrita requer aprovação em L1_GUARDED", OutsideWorkspace: outside}
 		case ipc.FreedomScoped:
@@ -74,11 +103,53 @@ func Evaluate(req EvalRequest) EvalResult {
 			return EvalResult{Action: ActionAllow, OutsideWorkspace: outside}
 		}
 
+	case ipc.ToolTestRun, ipc.ToolCheckRun, ipc.ToolProcStart:
+		if freedomLevel == ipc.FreedomRead {
+			return EvalResult{Action: ActionDeny, Reason: "test_run é bloqueado em L0_READ", OutsideWorkspace: outside}
+		}
+		if forceApprovalRemote {
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "sessão com MCP remoto força aprovação em test_run",
+				OutsideWorkspace: outside,
+			}
+		}
+		switch freedomLevel {
+		case ipc.FreedomGuarded:
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "execução de testes requer aprovação em L1_GUARDED",
+				OutsideWorkspace: outside,
+			}
+		case ipc.FreedomScoped:
+			if !outside {
+				return EvalResult{Action: ActionAllow}
+			}
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "cwd fora do workspace em L2_SCOPED",
+				OutsideWorkspace: true,
+			}
+		case ipc.FreedomUnchained:
+			return EvalResult{Action: ActionAllow, OutsideWorkspace: outside}
+		}
+
+	case ipc.ToolProcStop:
+		return EvalResult{Action: ActionAllow}
+
 	case ipc.ToolShellExec:
 		suggested := suggestCommandPattern(req.Command)
-		switch freedomLevel {
-		case ipc.FreedomRead:
+		if freedomLevel == ipc.FreedomRead {
 			return EvalResult{Action: ActionDeny, Reason: "shell_exec é bloqueado em L0_READ", OutsideWorkspace: outside}
+		}
+		if forceApprovalRemote {
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "sessão com MCP remoto força aprovação em shell_exec",
+				OutsideWorkspace: outside,
+			}
+		}
+		switch freedomLevel {
 		case ipc.FreedomGuarded:
 			if !outside && s.MatchAllowPattern(req.Command) {
 				return EvalResult{Action: ActionAllow}
@@ -108,12 +179,19 @@ func Evaluate(req EvalRequest) EvalResult {
 }
 
 func suggestCommandPattern(cmd string) string {
+	if !session.IsSafeSimpleCommandForAllowlist(cmd) {
+		return ""
+	}
 	fields := strings.Fields(cmd)
 	if len(fields) == 0 {
 		return ""
 	}
-	if len(fields) == 1 {
-		return fields[0]
+	candidate := fields[0]
+	if len(fields) > 1 {
+		candidate = fields[0] + " *"
 	}
-	return fields[0] + " *"
+	if !session.IsSafeAllowPattern(candidate) {
+		return ""
+	}
+	return candidate
 }

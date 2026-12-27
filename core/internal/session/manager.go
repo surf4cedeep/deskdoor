@@ -18,45 +18,72 @@ type Hooks struct {
 }
 
 type Manager struct {
-	mu       sync.RWMutex
-	byID     map[string]*Session
-	byToken  map[string]*Session
-	hooks    Hooks
-	stopTick chan struct{}
-	closeOne sync.Once
+	mu           sync.RWMutex
+	byID         map[string]*Session
+	byToken      map[string]*Session
+	hooks        Hooks
+	reapInterval time.Duration
+	nowFn        func() time.Time
+	stopTick     chan struct{}
+	closeOne     sync.Once
 }
 
+var ErrInvalidTTL = errors.New("tempo limite inválido (valor negativo): informe 0 para sem limite ou um número inteiro de minutos maior que zero")
+
 func NewManager(hooks Hooks) *Manager {
+	return NewManagerWithOptions(hooks, 1*time.Second, time.Now)
+}
+
+func NewManagerWithOptions(hooks Hooks, reapInterval time.Duration, nowFn func() time.Time) *Manager {
+	if reapInterval <= 0 {
+		reapInterval = 1 * time.Second
+	}
+	if nowFn == nil {
+		nowFn = time.Now
+	}
 	m := &Manager{
-		byID:     make(map[string]*Session),
-		byToken:  make(map[string]*Session),
-		hooks:    hooks,
-		stopTick: make(chan struct{}),
+		byID:         make(map[string]*Session),
+		byToken:      make(map[string]*Session),
+		hooks:        hooks,
+		reapInterval: reapInterval,
+		nowFn:        nowFn,
+		stopTick:     make(chan struct{}),
 	}
 	go m.reapLoop()
 	return m
 }
 
+func (m *Manager) now() time.Time {
+	return m.nowFn()
+}
+
 func (m *Manager) Create(req ipc.SessionCreatePayload, canonicalWorkspace string) (*Session, error) {
-	now := time.Now()
+	if req.TTLMinutes < 0 {
+		return nil, ErrInvalidTTL
+	}
+	now := m.now()
 	var expiresAt time.Time
 	if req.TTLMinutes > 0 {
 		expiresAt = now.Add(time.Duration(req.TTLMinutes) * time.Minute)
 	}
 
 	s := &Session{
-		ID:                   "sess_" + randHex(4),
-		Token:                "dd_" + randHex(24),
-		Label:                req.Label,
-		WorkspaceRoot:        canonicalWorkspace,
-		FreedomLevel:         req.FreedomLevel,
-		ProtectedPathsLocked: req.ProtectedPathsLocked,
-		AdminMode:            req.AdminMode,
-		CreatedAt:            now,
-		ExpiresAt:            expiresAt,
-		ConnState:            ipc.ConnWaiting,
-		activeCancels:        make(map[string]context.CancelFunc),
-		undoMap:              make(map[string]*FileSnapshot),
+		ID:                     "sess_" + randHex(4),
+		Token:                  "dd_" + randHex(24),
+		Label:                  req.Label,
+		WorkspaceRoot:          canonicalWorkspace,
+		FreedomLevel:           req.FreedomLevel,
+		ProtectedPathsLocked:   req.ProtectedPathsLocked,
+		AdminMode:              req.AdminMode,
+		UpstreamIDs:            append([]string(nil), req.UpstreamIDs...),
+		AllowAutoWithRemoteMCP: req.AllowAutoWithRemoteMCP,
+		CompactTools:           req.CompactTools,
+		MultiAI:                req.MultiAI,
+		CreatedAt:              now,
+		ExpiresAt:              expiresAt,
+		ConnState:              ipc.ConnWaiting,
+		activeCancels:          make(map[string]context.CancelFunc),
+		undoMap:                make(map[string]*FileSnapshot),
 	}
 
 	m.mu.Lock()
@@ -81,7 +108,7 @@ func (m *Manager) GetByToken(token string) (*Session, bool) {
 	m.mu.RLock()
 	s, ok := m.byToken[token]
 	m.mu.RUnlock()
-	if !ok || s.IsExpired(time.Now()) {
+	if !ok || s.IsExpired(m.now()) {
 		return nil, false
 	}
 	return s, true
@@ -108,10 +135,14 @@ func (m *Manager) Update(req ipc.SessionUpdatePayload) (*Session, error) {
 		s.AdminMode = *req.AdminMode
 	}
 	if req.ExtendTTLMinutes != nil {
-		if *req.ExtendTTLMinutes <= 0 {
+		if *req.ExtendTTLMinutes < 0 {
+			s.mu.Unlock()
+			return nil, ErrInvalidTTL
+		}
+		if *req.ExtendTTLMinutes == 0 {
 			s.ExpiresAt = time.Time{} // sem limite (∞)
 		} else {
-			s.ExpiresAt = time.Now().Add(time.Duration(*req.ExtendTTLMinutes) * time.Minute)
+			s.ExpiresAt = m.now().Add(time.Duration(*req.ExtendTTLMinutes) * time.Minute)
 		}
 	}
 	s.mu.Unlock()
@@ -135,6 +166,8 @@ func (m *Manager) Kill(sessionID, reason string) error {
 	m.mu.Unlock()
 
 	s.CancelAllExecs()
+	s.CloseUpstreams()
+	s.CloseStaging()
 
 	if m.hooks.OnRemoved != nil {
 		m.hooks.OnRemoved(s.ID, reason, remaining)
@@ -154,6 +187,8 @@ func (m *Manager) KillAll(reason string) {
 
 	for _, s := range all {
 		s.CancelAllExecs()
+		s.CloseUpstreams()
+		s.CloseStaging()
 		if m.hooks.OnRemoved != nil {
 			m.hooks.OnRemoved(s.ID, reason, 0)
 		}
@@ -184,14 +219,15 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) reapLoop() {
-	t := time.NewTicker(5 * time.Second)
+	t := time.NewTicker(m.reapInterval)
 	defer t.Stop()
 
 	for {
 		select {
 		case <-m.stopTick:
 			return
-		case now := <-t.C:
+		case <-t.C:
+			now := m.now()
 			m.mu.RLock()
 			var expired []string
 			for id, s := range m.byID {
@@ -215,4 +251,3 @@ func randHex(nBytes int) string {
 	}
 	return hex.EncodeToString(b)
 }
-

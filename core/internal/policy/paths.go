@@ -64,14 +64,54 @@ func IsWithin(root, target string) bool {
 	return strings.HasPrefix(t, r)
 }
 
-// IsProtected checa diretórios blindados (incluindo tsnetDir) e nomes de arquivos secretos.
-func IsProtected(canonicalPath, tsnetDir string) bool {
-	if tsnetDir != "" {
-		if resolvedTsnet, err := ResolvePath(tsnetDir, tsnetDir); err == nil {
-			if IsWithin(resolvedTsnet, canonicalPath) {
+// IsDeskDoorConfigPath verifica se o caminho cai dentro do diretório de configuração
+// do DeskDoor inteiro (upstreams.json, cofre DPAPI, tsnet, etc.) — sempre bloqueado no policy.
+func IsDeskDoorConfigPath(canonicalPath, configDir, tsnetDir string) bool {
+	dirs := deskDoorConfigDirs(configDir, tsnetDir)
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		if resolved, err := ResolvePath(d, d); err == nil {
+			if IsWithin(resolved, canonicalPath) {
 				return true
 			}
+		} else if IsWithin(d, canonicalPath) {
+			return true
 		}
+	}
+	return false
+}
+
+func deskDoorConfigDirs(configDir, tsnetDir string) []string {
+	var dirs []string
+	if configDir != "" {
+		dirs = append(dirs, configDir)
+	}
+	if tsnetDir != "" {
+		dirs = append(dirs, tsnetDir)
+	}
+	if envCfg := strings.TrimSpace(os.Getenv("DESKDOOR_CONFIG_DIR")); envCfg != "" {
+		dirs = append(dirs, filepath.Clean(envCfg))
+	}
+	if envState := strings.TrimSpace(os.Getenv("DESKDOOR_STATE_DIR")); envState != "" {
+		dirs = append(dirs, filepath.Clean(envState))
+	}
+	if userCfg, err := os.UserConfigDir(); err == nil && userCfg != "" {
+		dirs = append(dirs, filepath.Join(userCfg, "deskdoor"))
+	}
+	return dirs
+}
+
+// IsProtected checa diretórios blindados (incluindo todo o diretório de config do DeskDoor)
+// e nomes de arquivos secretos.
+func IsProtected(canonicalPath, tsnetDir string) bool {
+	return IsProtectedWithConfig(canonicalPath, "", tsnetDir)
+}
+
+func IsProtectedWithConfig(canonicalPath, configDir, tsnetDir string) bool {
+	if IsDeskDoorConfigPath(canonicalPath, configDir, tsnetDir) {
+		return true
 	}
 
 	base := strings.ToLower(filepath.Base(canonicalPath))

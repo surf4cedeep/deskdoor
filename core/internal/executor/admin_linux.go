@@ -67,4 +67,3 @@ func (v *AdminVault) Unlock(ctx context.Context, password string) (ipc.AdminStat
 
 	return v.Status(), nil
 }
-

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeskDoor</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <div class="janela">
+    <header class="topo" data-tauri-drag-region>
+      <button class="fechar" id="btn-fechar" aria-label="Fechar" type="button">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 3L11 11M11 3L3 11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <main class="cartao">
+      <section id="estado-instalar" class="estado">
+        <div>
+          <div class="icone" data-icone></div>
+          <h1>DeskDoor</h1>
+          <p class="linha">Gateway local MCP. Fechou a porta, parou tudo.</p>
+        </div>
+        <div>
+          <button class="principal" id="btn-instalar" type="button">Instalar</button>
+          <div class="cancelar-wrap"><button class="cancelar" id="btn-cancelar" type="button">Cancelar</button></div>
+        </div>
+      </section>
+
+      <section id="estado-instalando" class="estado oculto">
+        <div>
+          <div class="icone" data-icone></div>
+          <div class="instalando-topo">
+            <span class="instalando-titulo" id="etapa">Instalando</span>
+            <span class="pct" id="pct">0%</span>
+          </div>
+          <div class="trilho"><div class="barra" id="barra"></div></div>
+          <p class="erro oculto" id="erro"></p>
+        </div>
+        <div></div>
+      </section>
+
+      <section id="estado-pronto" class="estado oculto">
+        <div>
+          <div class="icone" data-icone></div>
+          <h1>Tudo pronto.</h1>
+        </div>
+        <div class="pronto-acao">
+          <button class="principal" id="btn-abrir" type="button">Abrir o DeskDoor</button>
+        </div>
+      </section>
+
+      <section id="estado-desinstalar" class="estado oculto">
+        <div>
+          <div class="icone" data-icone></div>
+          <h1>Desinstalar</h1>
+          <p class="linha">Remove o programa, os atalhos e o registro.</p>
+          <label class="opcao">
+            <input type="checkbox" id="apagar-dados">
+            <span>Apagar também os dados locais do nó</span>
+          </label>
+        </div>
+        <div>
+          <button class="principal" id="btn-desinstalar" type="button">Desinstalar</button>
+          <div class="cancelar-wrap"><button class="cancelar" id="btn-cancelar-desinstalar" type="button">Cancelar</button></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <button class="link" id="link-termos" type="button">Termos de uso</button>
+      <span>·</span>
+      <span id="versao-texto">Versão 0.1.0</span>
+    </footer>
+
+    <div class="modal oculto" id="modal-termos" role="dialog" aria-label="Termos de uso">
+      <div class="modal-cartao">
+        <h2>Termos de uso</h2>
+        <p>DeskDoor. Gateway local MCP para acesso controlado sob sua aprovação explícita.</p>
+        <p>Sessões vivem apenas em RAM. Caminhos protegidos e credenciais permanecem bloqueados.</p>
+        <p>Nada liga sozinho: fechou a porta, o túnel e todos os processos param.</p>
+        <button class="principal" id="btn-fechar-termos" type="button">Entendi</button>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

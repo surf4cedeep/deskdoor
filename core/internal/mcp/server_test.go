@@ -272,3 +272,115 @@ func TestMCPToolsApprovalProtectedPathsAndAutoSleep(t *testing.T) {
 		t.Fatal("auto-sleep não disparou ao encerrar última sessão")
 	}
 }
+
+func TestMCPTTLZeroNeverExpiresAndFiniteTTLExpires(t *testing.T) {
+	dir := t.TempDir()
+	canonRoot, err := policy.ResolvePath(dir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(canonRoot, "ping.txt"), []byte("ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		clockMu sync.Mutex
+		now     = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	)
+	nowFn := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		now = now.Add(d)
+		clockMu.Unlock()
+	}
+
+	outBuf := &safeBuffer{}
+	emitter := ipc.NewEmitter(outBuf)
+	approvals := approval.NewQueue(emitter, 5*time.Second)
+	expiredCh := make(chan string, 4)
+
+	sessions := session.NewManagerWithOptions(session.Hooks{
+		OnRemoved: func(sessionID, reason string, _ int) {
+			approvals.CancelSession(sessionID)
+			expiredCh <- sessionID + ":" + reason
+		},
+	}, 15*time.Millisecond, nowFn)
+	t.Cleanup(sessions.Close)
+
+	srv := NewServer(Config{
+		Sessions:      sessions,
+		Approvals:     approvals,
+		Emitter:       emitter,
+		DefaultShell:  "sh",
+		TsnetDir:      filepath.Join(canonRoot, ".tsnet-state"),
+		NotifySession: func(*session.Session) {},
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// Sessão L3 sem limite (TTL=0)
+	infSess, err := sessions.Create(ipc.SessionCreatePayload{
+		Label:                "l3-infinita",
+		WorkspaceRoot:        canonRoot,
+		FreedomLevel:         ipc.FreedomUnchained,
+		TTLMinutes:           0,
+		ProtectedPathsLocked: true,
+	}, canonRoot)
+	if err != nil {
+		t.Fatalf("Create(L3, TTL=0) falhou: %v", err)
+	}
+
+	// Sessão com TTL finito (1 min)
+	finSess, err := sessions.Create(ipc.SessionCreatePayload{
+		Label:                "l1-finita",
+		WorkspaceRoot:        canonRoot,
+		FreedomLevel:         ipc.FreedomGuarded,
+		TTLMinutes:           1,
+		ProtectedPathsLocked: true,
+	}, canonRoot)
+	if err != nil {
+		t.Fatalf("Create(L1, TTL=1) falhou: %v", err)
+	}
+
+	infURL := ts.URL + "/mcp/" + infSess.Token
+	finURL := ts.URL + "/mcp/" + finSess.Token
+
+	// Ambas respondem antes do vencimento
+	if code, resp := callRPC(t, infURL, "initialize", nil); code != http.StatusOK || resp.Error != nil {
+		t.Fatalf("sessão TTL=0 falhou antes do avanço: code=%d resp=%+v", code, resp)
+	}
+	if code, resp := callRPC(t, finURL, "initialize", nil); code != http.StatusOK || resp.Error != nil {
+		t.Fatalf("sessão TTL=1 falhou antes do avanço: code=%d resp=%+v", code, resp)
+	}
+
+	// Avança 2 horas: sessão finita expira e vira 404; sessão TTL=0 continua 200 OK.
+	advance(2 * time.Hour)
+
+	select {
+	case ev := <-expiredCh:
+		if ev != finSess.ID+":expired" {
+			t.Fatalf("evento de expiração inesperado: %s", ev)
+		}
+	case <-time.After(1 * time.Second):
+		t.Fatal("sessão com TTL finito não foi removida ao expirar")
+	}
+
+	if code, _ := callRPC(t, finURL, "initialize", nil); code != http.StatusNotFound {
+		t.Fatalf("esperava 404 para sessão expirada, obteve %d", code)
+	}
+	code, readResp := callRPC(t, infURL, "tools/call", map[string]any{
+		"name":      "fs_read",
+		"arguments": map[string]any{"path": "ping.txt"},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("sessão L3 TTL=0 deveria continuar ativa (200), obteve %d", code)
+	}
+	tr := decodeToolResult(t, readResp)
+	if tr.IsError || !strings.Contains(tr.Content[0].Text, "ok") {
+		t.Fatalf("fs_read na sessão L3 TTL=0 falhou: %+v", tr)
+	}
+}

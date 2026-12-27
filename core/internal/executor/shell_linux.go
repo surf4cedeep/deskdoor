@@ -131,4 +131,3 @@ func terminatePGID(pgid int, useSudo, passwordless bool, pass []byte, sig string
 	}
 	_ = kcmd.Run()
 }
-

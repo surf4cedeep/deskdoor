@@ -116,4 +116,3 @@ func RunShellElevated(
 	}
 	return res, nil
 }
-

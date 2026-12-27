@@ -201,3 +201,207 @@ func TestWindowsUNCBlocked(t *testing.T) {
 		t.Fatal("esperava erro ao tentar resolver caminho UNC no Windows")
 	}
 }
+
+func TestEntireDeskDoorConfigDirAlwaysProtected(t *testing.T) {
+	base := t.TempDir()
+	workspace := filepath.Join(base, "repo")
+	cfgDir := filepath.Join(base, "deskdoor-config")
+	tsnetDir := filepath.Join(cfgDir, "tsnet")
+	_ = os.MkdirAll(workspace, 0o755)
+	_ = os.MkdirAll(tsnetDir, 0o700)
+
+	// Mesmo em L3_UNCHAINED com protected_paths_locked=false, todo o diretório de config do DeskDoor fica bloqueado.
+	unlockedL3 := newTestSession(t, workspace, ipc.FreedomUnchained, false)
+	targets := []string{
+		cfgDir,
+		filepath.Join(cfgDir, "upstreams.json"),
+		filepath.Join(cfgDir, "vault.dpapi.json"),
+		filepath.Join(tsnetDir, "tailscaled.state"),
+		filepath.Join(cfgDir, "nested", "anything.txt"),
+	}
+	tools := []ipc.ToolName{ipc.ToolFSList, ipc.ToolFSRead, ipc.ToolFSWrite, ipc.ToolShellExec}
+
+	for _, target := range targets {
+		canon, err := ResolvePath(unlockedL3.WorkspaceRoot, target)
+		if err != nil {
+			t.Fatalf("ResolvePath(%s): %v", target, err)
+		}
+		for _, tool := range tools {
+			res := Evaluate(EvalRequest{
+				Session:   unlockedL3,
+				Tool:      tool,
+				Path:      canon,
+				Command:   "cat upstreams.json",
+				ConfigDir: cfgDir,
+				TsnetDir:  tsnetDir,
+			})
+			if res.Action != ActionDeny {
+				t.Errorf("esperava ActionDeny para %s em %s (configDir), obteve %+v", tool, target, res)
+			}
+		}
+	}
+}
+
+func TestRemoteMCPForcesApprovalOnShellAndFSWriteUnlessExplicitCheckbox(t *testing.T) {
+	base := t.TempDir()
+	workspace := filepath.Join(base, "proj")
+	_ = os.MkdirAll(workspace, 0o755)
+	inFile, _ := ResolvePath(workspace, "app.go")
+	canonWS, _ := ResolvePath(workspace, workspace)
+
+	levels := []ipc.FreedomLevel{ipc.FreedomRead, ipc.FreedomGuarded, ipc.FreedomScoped, ipc.FreedomUnchained}
+	for _, lv := range levels {
+		// 1. Com MCP remoto e allow_auto_with_remote_mcp=false (padrão)
+		s := newTestSession(t, workspace, lv, true)
+		s.SetRemoteMCPFlag(true)
+		s.AddAllowPattern("echo *")
+
+		wantWriteShell := ActionApprove
+		if lv == ipc.FreedomRead {
+			wantWriteShell = ActionDeny
+		}
+		if got := Evaluate(EvalRequest{Session: s, Tool: ipc.ToolFSWrite, Path: inFile}); got.Action != wantWriteShell {
+			t.Errorf("%s com MCP remoto (padrão): fs_write got %v, want %v", lv, got.Action, wantWriteShell)
+		}
+		if got := Evaluate(EvalRequest{Session: s, Tool: ipc.ToolShellExec, Path: canonWS, Command: "echo ok"}); got.Action != wantWriteShell {
+			t.Errorf("%s com MCP remoto (padrão): shell_exec got %v, want %v", lv, got.Action, wantWriteShell)
+		}
+		// Leitura dentro do workspace continua permitida normalmente.
+		if got := Evaluate(EvalRequest{Session: s, Tool: ipc.ToolFSRead, Path: inFile}); got.Action != ActionAllow {
+			t.Errorf("%s com MCP remoto: fs_read interno deveria ser ActionAllow, obteve %v", lv, got.Action)
+		}
+	}
+
+	// 2. Com checkbox explícito AllowAutoWithRemoteMCP=true em L2/L3, volta ao automático.
+	mgr := session.NewManager(session.Hooks{})
+	t.Cleanup(mgr.Close)
+	sAuto, err := mgr.Create(ipc.SessionCreatePayload{
+		Label:                  "remote-auto",
+		WorkspaceRoot:          canonWS,
+		FreedomLevel:           ipc.FreedomScoped,
+		TTLMinutes:             30,
+		ProtectedPathsLocked:   true,
+		AllowAutoWithRemoteMCP: true,
+	}, canonWS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sAuto.SetRemoteMCPFlag(true)
+	if got := Evaluate(EvalRequest{Session: sAuto, Tool: ipc.ToolFSWrite, Path: inFile}); got.Action != ActionAllow {
+		t.Fatalf("L2 com checkbox explícito deveria permitir fs_write, obteve %+v", got)
+	}
+	if got := Evaluate(EvalRequest{Session: sAuto, Tool: ipc.ToolShellExec, Path: canonWS, Command: "go test ./..."}); got.Action != ActionAllow {
+		t.Fatalf("L2 com checkbox explícito deveria permitir shell_exec, obteve %+v", got)
+	}
+}
+
+func TestL1AllowlistBlocksShellInjectionAndDangerousPatterns(t *testing.T) {
+	base := t.TempDir()
+	workspace := filepath.Join(base, "proj")
+	_ = os.MkdirAll(workspace, 0o755)
+	canonWS, _ := ResolvePath(workspace, workspace)
+
+	s := newTestSession(t, workspace, ipc.FreedomGuarded, true)
+	s.AddAllowPattern("pytest *")
+	// Padrões perigosos devem ser ignorados silenciosamente por AddAllowPattern.
+	s.AddAllowPattern("*")
+	s.AddAllowPattern("bash *")
+	s.AddAllowPattern("powershell *")
+	s.AddAllowPattern("python *")
+	s.AddAllowPattern("pytest ; *")
+
+	// Comando simples seguro continua passando automático em L1.
+	if got := Evaluate(EvalRequest{Session: s, Tool: ipc.ToolShellExec, Path: canonWS, Command: "pytest -q tests/unit_test.py"}); got.Action != ActionAllow {
+		t.Fatalf("comando simples pytest deveria ser ActionAllow em L1, obteve %+v", got)
+	}
+
+	// Vetores de bypass que DEVEM cair em ActionApprove (nunca ActionAllow).
+	bypassCommands := []string{
+		"pytest -q; whoami",
+		"pytest -q && rm -rf /",
+		"pytest -q || id",
+		"pytest -q | sh",
+		"pytest -q > out.txt",
+		"pytest -q < input.txt",
+		"pytest $(whoami)",
+		"pytest `whoami`",
+		"pytest -q\nwhoami",
+		"pytest -q & calc",
+		"pytest %USERPROFILE%",
+		"pytest ../outside/test.py",
+		"pytest ~/.ssh/id_rsa",
+		"pytest /etc/passwd",
+		`pytest C:\Windows\System32\cmd.exe`,
+		"pytest .env",
+		"pytest upstreams.json",
+		"bash -c 'echo pwn'",
+		"powershell -Command Get-ChildItem",
+		"python -c 'import os; os.system(\"id\")'",
+	}
+
+	for _, cmd := range bypassCommands {
+		got := Evaluate(EvalRequest{
+			Session: s,
+			Tool:    ipc.ToolShellExec,
+			Path:    canonWS,
+			Command: cmd,
+		})
+		if got.Action != ActionApprove {
+			t.Errorf("brecha L1 aberta para %q: esperava ActionApprove, obteve %+v", cmd, got)
+		}
+		if got.SuggestedPattern != "" {
+			t.Errorf("comando perigoso/composto %q não deveria sugerir allow_pattern, obteve %q", cmd, got.SuggestedPattern)
+		}
+	}
+
+	// Comando seguro ainda sugere padrão limpo quando ainda não está na allowlist.
+	safeRes := Evaluate(EvalRequest{
+		Session: s,
+		Tool:    ipc.ToolShellExec,
+		Path:    canonWS,
+		Command: "go test ./...",
+	})
+	if safeRes.Action != ActionApprove || safeRes.SuggestedPattern != "go *" {
+		t.Fatalf("esperava ActionApprove + SuggestedPattern='go *' para comando seguro, obteve %+v", safeRes)
+	}
+}
+
+func TestTypedToolsPolicyMatrix(t *testing.T) {
+	base := t.TempDir()
+	workspace := filepath.Join(base, "proj")
+	outside := filepath.Join(base, "other")
+	_ = os.MkdirAll(workspace, 0o755)
+	_ = os.MkdirAll(outside, 0o755)
+	canonWS, _ := ResolvePath(workspace, workspace)
+	canonOut, _ := ResolvePath(outside, outside)
+
+	tests := []struct {
+		name  string
+		level ipc.FreedomLevel
+		tool  ipc.ToolName
+		path  string
+		want  Action
+	}{
+		{"L0 fs_search inside", ipc.FreedomRead, ipc.ToolFSSearch, canonWS, ActionAllow},
+		{"L0 fs_search outside", ipc.FreedomRead, ipc.ToolFSSearch, canonOut, ActionDeny},
+		{"L0 git_read inside", ipc.FreedomRead, ipc.ToolGitRead, canonWS, ActionAllow},
+		{"L0 test_run blocked", ipc.FreedomRead, ipc.ToolTestRun, canonWS, ActionDeny},
+		{"L1 git_read inside", ipc.FreedomGuarded, ipc.ToolGitRead, canonWS, ActionAllow},
+		{"L1 test_run approve", ipc.FreedomGuarded, ipc.ToolTestRun, canonWS, ActionApprove},
+		{"L2 test_run inside allow", ipc.FreedomScoped, ipc.ToolTestRun, canonWS, ActionAllow},
+		{"L2 test_run outside approve", ipc.FreedomScoped, ipc.ToolTestRun, canonOut, ActionApprove},
+		{"L0 blackboard_read allow", ipc.FreedomRead, ipc.ToolBlackboardRead, canonWS, ActionAllow},
+		{"L0 blackboard_write deny", ipc.FreedomRead, ipc.ToolBlackboardWrite, canonWS, ActionDeny},
+		{"L1 blackboard_write allow", ipc.FreedomGuarded, ipc.ToolBlackboardWrite, canonWS, ActionAllow},
+		{"L1 session_handoff allow", ipc.FreedomGuarded, ipc.ToolSessionHandoff, canonWS, ActionAllow},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestSession(t, workspace, tc.level, true)
+			got := Evaluate(EvalRequest{Session: s, Tool: tc.tool, Path: tc.path})
+			if got.Action != tc.want {
+				t.Fatalf("got %v, want %v (reason=%q)", got.Action, tc.want, got.Reason)
+			}
+		})
+	}
+}

@@ -1,0 +1,21 @@
+{
+  "productName": "DeskDoor",
+  "version": "0.1.0",
+  "identifier": "app.deskdoor.instalador",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "copyright": "© 2026 DeskDoor",
+    "icon": ["icons/icon.ico"],
+    "publisher": "DeskDoor"
+  }
+}

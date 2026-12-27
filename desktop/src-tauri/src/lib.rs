@@ -15,12 +15,202 @@ use admin_linux as admin_os;
 use admin_windows as admin_os;
 
 use panic_hotkey::HotkeyStatus;
+use serde::Serialize;
 use sidecar::Sidecar;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, AppHandle, Manager, RunEvent, State, WindowEvent};
-static TRAY_MODE: AtomicBool = AtomicBool::new(false);
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+
+const HT_LEFT: u32 = 10;
+const HT_RIGHT: u32 = 11;
+const HT_TOP: u32 = 12;
+const HT_TOPLEFT: u32 = 13;
+const HT_TOPRIGHT: u32 = 14;
+const HT_BOTTOM: u32 = 15;
+const HT_BOTTOMLEFT: u32 = 16;
+const HT_BOTTOMRIGHT: u32 = 17;
+
+#[derive(Clone, Serialize)]
+struct WindowState {
+    maximized: bool,
+    focused: bool,
+}
+
+fn parse_resize_direction(direction: &str) -> Option<u32> {
+    match direction {
+        "North" => Some(HT_TOP),
+        "South" => Some(HT_BOTTOM),
+        "East" => Some(HT_RIGHT),
+        "West" => Some(HT_LEFT),
+        "NorthEast" => Some(HT_TOPRIGHT),
+        "NorthWest" => Some(HT_TOPLEFT),
+        "SouthEast" => Some(HT_BOTTOMRIGHT),
+        "SouthWest" => Some(HT_BOTTOMLEFT),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn apply_dark_frame_windows(window: &WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    };
+
+    let Ok(hwnd_tauri) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd_tauri.0;
+    let dark: i32 = 1;
+    // Borda #242424 em formato COLORREF (0x00BBGGRR)
+    let border: u32 = 0x0024_2424;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            &dark as *const i32 as *const _,
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            &border as *const u32 as *const _,
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_dark_frame_windows(_window: &WebviewWindow) {}
+
 #[tauri::command]
-fn set_tray_mode(enabled: bool) { TRAY_MODE.store(enabled, Ordering::Relaxed); }
+fn window_state(window: WebviewWindow) -> WindowState {
+    WindowState {
+        maximized: window.is_maximized().unwrap_or(false),
+        focused: window.is_focused().unwrap_or(true),
+    }
+}
+
+#[tauri::command]
+fn window_minimize(window: WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn window_toggle_maximize(window: WebviewWindow) -> bool {
+    let maximized = window.is_maximized().unwrap_or(false);
+    if maximized {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+    window.is_maximized().unwrap_or(!maximized)
+}
+
+#[tauri::command]
+fn window_close(window: WebviewWindow) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+fn window_start_dragging(window: WebviewWindow) {
+    let _ = window.start_dragging();
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn window_start_resize(window: WebviewWindow, direction: String) {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW, WM_NCLBUTTONDOWN};
+
+    let Some(ht_code) = parse_resize_direction(&direction) else {
+        return;
+    };
+    let w_clone = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(hwnd_tauri) = w_clone.hwnd() else {
+            return;
+        };
+        let hwnd = hwnd_tauri.0;
+        unsafe {
+            let mut pt = POINT { x: 0, y: 0 };
+            let _ = GetCursorPos(&mut pt);
+            let coords = (pt.x as i16 as u16 as usize) | ((pt.y as i16 as u16 as usize) << 16);
+            let _ = ReleaseCapture();
+            let _ = PostMessageW(hwnd, WM_NCLBUTTONDOWN, ht_code as usize, coords as isize);
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn window_start_resize(_window: WebviewWindow, direction: String) {
+    let _ = parse_resize_direction(&direction);
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn window_system_menu(window: WebviewWindow) {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnableMenuItem, GetCursorPos, GetSystemMenu, PostMessageW, TrackPopupMenu, MF_BYCOMMAND,
+        MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
+        TPM_LEFTALIGN, TPM_RETURNCMD, TPM_TOPALIGN, WM_SYSCOMMAND,
+    };
+
+    let Ok(hwnd_tauri) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd_tauri.0;
+    let maximized = window.is_maximized().unwrap_or(false);
+
+    unsafe {
+        let hmenu = GetSystemMenu(hwnd, 0);
+        if hmenu.is_null() {
+            return;
+        }
+        let _ = EnableMenuItem(
+            hmenu,
+            SC_RESTORE,
+            MF_BYCOMMAND | if maximized { MF_ENABLED } else { MF_GRAYED },
+        );
+        let _ = EnableMenuItem(
+            hmenu,
+            SC_MOVE,
+            MF_BYCOMMAND | if maximized { MF_GRAYED } else { MF_ENABLED },
+        );
+        let _ = EnableMenuItem(
+            hmenu,
+            SC_SIZE,
+            MF_BYCOMMAND | if maximized { MF_GRAYED } else { MF_ENABLED },
+        );
+        let _ = EnableMenuItem(hmenu, SC_MINIMIZE, MF_BYCOMMAND | MF_ENABLED);
+        let _ = EnableMenuItem(
+            hmenu,
+            SC_MAXIMIZE,
+            MF_BYCOMMAND | if maximized { MF_GRAYED } else { MF_ENABLED },
+        );
+        let _ = EnableMenuItem(hmenu, SC_CLOSE, MF_BYCOMMAND | MF_ENABLED);
+
+        let mut pt = POINT { x: 0, y: 0 };
+        if GetCursorPos(&mut pt) != 0 {
+            let cmd = TrackPopupMenu(
+                hmenu,
+                TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD,
+                pt.x,
+                pt.y,
+                0,
+                hwnd,
+                std::ptr::null(),
+            );
+            if cmd != 0 {
+                let _ = PostMessageW(hwnd, WM_SYSCOMMAND, cmd as usize, 0);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn window_system_menu(_window: WebviewWindow) {}
 
 #[tauri::command]
 fn send_core_command(sidecar: State<'_, Sidecar>, line: String) -> Result<(), String> {
@@ -42,20 +232,94 @@ fn relaunch_as_admin(app: AppHandle) -> Result<(), String> {
     admin_os::relaunch_as_admin(&app)
 }
 
+fn validate_external_url(url: &str) -> Result<&str, String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("apenas URLs https:// são permitidas".into());
+    }
+    if trimmed.len() <= "https://".len()
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '\'')
+    {
+        return Err("URL externa malformada".into());
+    }
+    Ok(trimmed)
+}
+
+#[cfg(target_os = "windows")]
+fn open_url_in_os(url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let to_wide = |s: &str| -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let verb = to_wide("open");
+    let target = to_wide(url);
+
+    let res = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (res as isize) <= 32 {
+        return Err(format!("falha ao abrir navegador (código {})", res as isize));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn open_url_in_os(url: &str) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("falha ao executar xdg-open: {e}"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+fn open_url_in_os(_url: &str) -> Result<(), String> {
+    Err("abertura externa de URL não suportada nesta plataforma".into())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let valid = validate_external_url(&url)?;
+    open_url_in_os(valid)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Abrir / Open", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Sair / Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
-            let _tray = TrayIconBuilder::new().menu(&menu).tooltip("DeskDoor")
-                .on_menu_event(|app, e| match e.id.as_ref() {
-                    "open" => { if let Some(w)=app.get_webview_window("main"){ let _=w.show(); let _=w.set_focus(); } }
-                    "quit" => app.exit(0),
+            if let Some(win) = app.get_webview_window("main") {
+                apply_dark_frame_windows(&win);
+                let win_clone = win.clone();
+                win.on_window_event(move |event| match event {
+                    WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
+                        let st = WindowState {
+                            maximized: win_clone.is_maximized().unwrap_or(false),
+                            focused: win_clone.is_focused().unwrap_or(true),
+                        };
+                        let _ = win_clone.emit("window-state-changed", st);
+                    }
                     _ => {}
-                }).build(app)?;
+                });
+            }
+
             let sidecar = Sidecar::spawn(app.handle().clone())
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             app.manage(sidecar);
@@ -65,17 +329,19 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_state,
+            window_minimize,
+            window_toggle_maximize,
+            window_close,
+            window_start_dragging,
+            window_start_resize,
+            window_system_menu,
             send_core_command,
             trigger_panic_stop_all,
             get_panic_hotkey_status,
             relaunch_as_admin,
-            set_tray_mode
+            open_external_url
         ])
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if TRAY_MODE.load(Ordering::Relaxed) { api.prevent_close(); let _ = window.hide(); }
-            }
-        })
         .build(tauri::generate_context!())
         .expect("erro ao construir aplicação Tauri");
 
@@ -89,3 +355,37 @@ pub fn run() {
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{
+        parse_resize_direction, validate_external_url, HT_BOTTOM, HT_BOTTOMLEFT, HT_BOTTOMRIGHT,
+        HT_LEFT, HT_RIGHT, HT_TOP, HT_TOPLEFT, HT_TOPRIGHT,
+    };
+
+    #[test]
+    fn external_url_validation_allows_https_github_only_clean() {
+        assert_eq!(
+            validate_external_url("https://github.com/surf4cedeep/deskdoor").unwrap(),
+            "https://github.com/surf4cedeep/deskdoor"
+        );
+        assert!(validate_external_url("http://github.com/surf4cedeep/deskdoor").is_err());
+        assert!(validate_external_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
+        assert!(validate_external_url("https://example.com/a b").is_err());
+        assert!(validate_external_url("https://").is_err());
+    }
+
+    #[test]
+    fn resize_direction_parses_all_edges_and_rejects_invalid() {
+        assert_eq!(parse_resize_direction("North"), Some(HT_TOP));
+        assert_eq!(parse_resize_direction("South"), Some(HT_BOTTOM));
+        assert_eq!(parse_resize_direction("East"), Some(HT_RIGHT));
+        assert_eq!(parse_resize_direction("West"), Some(HT_LEFT));
+        assert_eq!(parse_resize_direction("NorthWest"), Some(HT_TOPLEFT));
+        assert_eq!(parse_resize_direction("NorthEast"), Some(HT_TOPRIGHT));
+        assert_eq!(parse_resize_direction("SouthWest"), Some(HT_BOTTOMLEFT));
+        assert_eq!(parse_resize_direction("SouthEast"), Some(HT_BOTTOMRIGHT));
+        assert_eq!(parse_resize_direction("Invalid"), None);
+        assert_eq!(parse_resize_direction(""), None);
+    }
+}

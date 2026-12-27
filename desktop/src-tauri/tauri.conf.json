@@ -18,6 +18,8 @@
         "height": 820,
         "minWidth": 920,
         "minHeight": 620,
+        "decorations": false,
+        "shadow": true,
         "backgroundColor": "#0A0A0A",
         "theme": "Dark"
       }
@@ -27,8 +29,7 @@
     }
   },
   "bundle": {
-    "active": true,
-    "targets": "all",
+    "active": false,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

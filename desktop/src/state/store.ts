@@ -5,8 +5,10 @@ import type {
   ApprovalRequest,
   CoreEvent,
   IngressState,
+  PinDriftPayload,
   SessionView,
   StreamEntry,
+  UpstreamView,
 } from "../ipc/types";
 
 export interface DeskDoorState {
@@ -22,7 +24,13 @@ export interface DeskDoorState {
   ingressStatus: IngressState;
   publicURL: string;
   authURL: string;
+  ingressErrorCode: string;
   ingressError: string;
+  upstreams: UpstreamView[];
+  vaultBackend: string;
+  vaultAvailable: boolean;
+  vaultError: string;
+  pinDrifts: PinDriftPayload[];
   sessions: Record<string, SessionView>;
   approvals: ApprovalRequest[];
   stream: StreamEntry[];
@@ -41,7 +49,13 @@ const initialState: DeskDoorState = {
   ingressStatus: "OFFLINE",
   publicURL: "",
   authURL: "",
+  ingressErrorCode: "",
   ingressError: "",
+  upstreams: [],
+  vaultBackend: "",
+  vaultAvailable: true,
+  vaultError: "",
+  pinDrifts: [],
   sessions: {},
   approvals: [],
   stream: [],
@@ -68,6 +82,17 @@ export function useDeskDoorStore(): DeskDoorState {
   }, []);
 
   return state;
+}
+
+function collectDrifts(sessions: Record<string, SessionView>): PinDriftPayload[] {
+  const map = new Map<string, PinDriftPayload>();
+  for (const sess of Object.values(sessions)) {
+    for (const d of sess.pin_drifts ?? []) {
+      const key = `${d.session_id || sess.id}:${d.upstream_id}:${d.tool_name}`;
+      map.set(key, { ...d, session_id: d.session_id || sess.id });
+    }
+  }
+  return Array.from(map.values());
 }
 
 function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
@@ -100,14 +125,38 @@ function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
         ingressStatus: ev.payload.status,
         publicURL: ev.payload.public_url ?? "",
         authURL: ev.payload.auth_url ?? "",
+        ingressErrorCode: ev.payload.error_code ?? "",
         ingressError: ev.payload.error_message ?? "",
       };
 
-    case "session.upsert":
+    case "upstreams.updated":
       return {
         ...prev,
-        sessions: { ...prev.sessions, [ev.payload.id]: ev.payload },
+        upstreams: ev.payload.upstreams ?? [],
+        vaultBackend: ev.payload.vault_backend ?? "",
+        vaultAvailable: ev.payload.vault_available !== false,
+        vaultError: ev.payload.vault_error ?? "",
       };
+
+    case "upstream.pin_drift": {
+      const key = `${ev.payload.session_id ?? ""}:${ev.payload.upstream_id}:${ev.payload.tool_name}`;
+      const filtered = prev.pinDrifts.filter(
+        (d) => `${d.session_id ?? ""}:${d.upstream_id}:${d.tool_name}` !== key
+      );
+      return {
+        ...prev,
+        pinDrifts: [...filtered, ev.payload],
+      };
+    }
+
+    case "session.upsert": {
+      const nextSessions = { ...prev.sessions, [ev.payload.id]: ev.payload };
+      return {
+        ...prev,
+        sessions: nextSessions,
+        pinDrifts: collectDrifts(nextSessions),
+      };
+    }
 
     case "session.removed": {
       const next = { ...prev.sessions };
@@ -115,6 +164,7 @@ function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
       return {
         ...prev,
         sessions: next,
+        pinDrifts: collectDrifts(next),
         approvals: prev.approvals.filter(
           (a) => a.session_id !== ev.payload.session_id
         ),
@@ -134,9 +184,12 @@ function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
       const nextStream = [...prev.stream];
       const idx = nextStream.findIndex((e) => e.id === ev.payload.id);
       if (idx >= 0) {
-        nextStream[idx] = ev.payload;
+        nextStream[idx] = {
+          ...ev.payload,
+          ts: nextStream[idx].ts ?? ev.ts,
+        };
       } else {
-        nextStream.unshift(ev.payload);
+        nextStream.unshift({ ...ev.payload, ts: ev.ts });
       }
 
       if (ev.payload.kind === "undo" && ev.payload.id.startsWith("undo_")) {
@@ -159,4 +212,3 @@ function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
       return prev;
   }
 }
-
