@@ -25,6 +25,18 @@ jobs:
         working-directory: core
         shell: bash
         run: GOOS=windows GOARCH=amd64 go vet ./...
+      - name: govulncheck
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: core
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - name: staticcheck
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: core
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
   desktop:
     strategy:
       fail-fast: false
@@ -47,3 +59,7 @@ jobs:
       - name: build frontend
         working-directory: desktop
         run: npm run build
+      - name: npm audit
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: desktop
+        run: npm audit --omit=dev --audit-level=high
