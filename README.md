@@ -2,7 +2,7 @@
 
 <h1 align="center">The best alternative for external functions</h1>
 
-<p align="center"><b>Your web AIs working on your PC — at the freedom level you pick.</b><br>
+<p align="center"><b>Your web AIs working on your PC — at the freedom level you pick. Free and open.</b><br>
 Gemini, Claude, ChatGPT and Grok on your own machine, no copy-pasting prompts. Close the window and everything stops: tunnel, sessions, child processes.</p>
 
 <p align="center"><a href="README.pt-BR.md">Português</a> · <a href="#download">Download</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="SECURITY.md">Security</a></p>

@@ -2,7 +2,7 @@
 
 <h1 align="center">Melhor alternativa pra funçoes externas</h1>
 
-<p align="center"><b>Suas IAs web trabalhando no seu PC — no nível de liberdade que você escolhe.</b><br>
+<p align="center"><b>Suas IAs web trabalhando no seu PC — no nível de liberdade que você escolhe. Grátis e aberta.</b><br>
 Gemini, Claude, ChatGPT e Grok na sua máquina, sem ficar colando prompt. Fechou a janela, tudo para: túnel, sessões e processos filhos.</p>
 
 <p align="center"><a href="README.md">English</a> · <a href="#download">Download</a> · <a href="#como-funciona">Como funciona</a> · <a href="#perguntas">Perguntas</a> · <a href="SECURITY.md">Segurança</a></p>
