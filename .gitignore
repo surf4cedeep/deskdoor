@@ -1,0 +1,5 @@
+node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/deskdoor-core*
+!desktop/src-tauri/binaries/.gitkeep
