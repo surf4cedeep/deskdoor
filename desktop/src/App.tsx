@@ -7,6 +7,10 @@ import type { FreedomLevel } from "./ipc/types";
 import { useDeskDoorStore } from "./state/store";
 import "./styles.css";
 
+const PT = (navigator.language||"en").toLowerCase().startsWith("pt");
+const T = PT ? {settings:"Ajustes",back:"Voltar ao painel",tray:"Modo bandeja",trayDesc:"Mantém o DeskDoor acessível na bandeja do sistema ao fechar a janela.",code:"Código e apoio",codeDesc:"Repositório aberto e contribuição direta ao projeto.",wallet:"Apoiar com carteira",copied:"Carteira copiada",creator:"Fiz o DeskDoor porque eu precisava em um caso específico. E talvez te ajude. É aberto, é simples, e roda só quando você abre. Se te ajudar, apoia aí. Na raiz o caminho é livre.",cut:"{T.cut}",newSession:"{T.newSession}",sessions:"sessões",defaultFolder:"Pasta padrão",defaultLevel:"Nível padrão (L0–L3)"}
+: {settings:"Settings",back:"Back to panel",tray:"Tray mode",trayDesc:"Keeps DeskDoor in the system tray when you close the window.",code:"Code and support",codeDesc:"Open repository and direct contribution to the project.",wallet:"Support with wallet",copied:"Wallet copied",creator:"I made DeskDoor because I needed it for a specific case. Maybe it helps you too. It's open, it's simple, and it only runs when you open it. If it helps, support it. At the root, the path is free.",cut:"CUT NETWORK",newSession:"+ New Session",sessions:"sessions",defaultFolder:"Default folder",defaultLevel:"Default level (L0–L3)"};
+const WALLET = "0x4f4317c9F60CF49f233B181850424a4FF1A103D5";
 const LEVELS: { value: FreedomLevel; short: string }[] = [
   { value: "L0_READ", short: "L0 READ" },
   { value: "L1_GUARDED", short: "L1 GUARDED" },
@@ -37,8 +41,11 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [showNew, setShowNew] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [trayMode, setTrayMode] = useState(localStorage.getItem("dd-tray")==="1");
+  const [walletCopied, setWalletCopied] = useState(false);
 
-  // Form + Nova Sessão (0 = sem limite até fechar)
+  // Form {T.newSession} (0 = sem limite até fechar)
   const [label, setLabel] = useState("");
   const [workspace, setWorkspace] = useState("");
   const [level, setLevel] = useState<FreedomLevel>("L1_GUARDED");
@@ -55,6 +62,7 @@ export default function App() {
   const [hotkey, setHotkey] = useState<HotkeyStatus | null>(null);
   const [panicFlash, setPanicFlash] = useState(false);
 
+  useEffect(()=>{ localStorage.setItem("dd-tray", trayMode?"1":"0"); void invoke("set_tray_mode",{enabled:trayMode}).catch(()=>{}); },[trayMode]);
   const activeApproval = s.approvals[0] ?? null;
   const totalProcs = sessionList.reduce((acc, x) => acc + x.active_procs, 0);
 
@@ -269,7 +277,7 @@ export default function App() {
           </span>
           <span className="dd-sep">|</span>
           <span className="dd-muted">
-            {sessionList.length} sessões · {totalProcs} procs
+            {sessionList.length} {T.sessions} · {totalProcs} procs
           </span>
         </div>
 
@@ -309,9 +317,10 @@ export default function App() {
               className="dd-btn"
               onClick={() => void sendCommand("ingress.cut")}
             >
-              CORTAR REDE
+              {T.cut}
             </button>
           )}
+          <button className="dd-btn" onClick={()=>setShowSettings(true)}>{T.settings}</button>
           <button
             className={`dd-btn dd-btn-danger ${panicFlash ? "dd-panic-flash" : ""}`}
             title={
@@ -327,7 +336,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Prompt sudo inline (Linux, mantido apenas em RAM) */}
+      {showSettings && (<div className="dd-modal-backdrop" onClick={()=>setShowSettings(false)}><div className="dd-modal" onClick={e=>e.stopPropagation()}>
+<h2>{T.settings}</h2>
+<label className="dd-row"><span><b>{T.tray}</b><br/><span className="dd-muted">{T.trayDesc}</span></span><input type="checkbox" checked={trayMode} onChange={e=>setTrayMode(e.target.checked)}/></label>
+<h3>{T.code}</h3><p className="dd-muted">{T.codeDesc}</p>
+<div className="dd-row"><a className="dd-btn" href="https://github.com/surf4cedeep/deskdoor" target="_blank" rel="noreferrer">GitHub</a>
+<button className="dd-btn" onClick={()=>{void navigator.clipboard.writeText(WALLET); setWalletCopied(true);}}>{walletCopied?T.copied:T.wallet}</button></div>
+<p className="dd-mono dd-muted" style={{wordBreak:"break-all"}}>{WALLET} · USDT (BNB Smart Chain / BEP20)</p>
+<p>{T.creator}</p>
+<button className="dd-btn" onClick={()=>setShowSettings(false)}>{T.back}</button>
+</div></div>)}
+{/* Prompt sudo inline (Linux, mantido apenas em RAM) */}
       {showSudoPrompt && (
         <div className="dd-sudo-strip">
           <span className="dd-mono">sudo (somente RAM · mesmo usuário):</span>
@@ -628,7 +647,7 @@ export default function App() {
                 className="dd-btn dd-btn-primary dd-new-btn"
                 onClick={() => setShowNew(true)}
               >
-                + Nova Sessão
+                {T.newSession}
               </button>
             )}
           </aside>

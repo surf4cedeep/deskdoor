@@ -16,7 +16,11 @@ use admin_windows as admin_os;
 
 use panic_hotkey::HotkeyStatus;
 use sidecar::Sidecar;
-use tauri::{AppHandle, Manager, RunEvent, State};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, AppHandle, Manager, RunEvent, State, WindowEvent};
+static TRAY_MODE: AtomicBool = AtomicBool::new(false);
+#[tauri::command]
+fn set_tray_mode(enabled: bool) { TRAY_MODE.store(enabled, Ordering::Relaxed); }
 
 #[tauri::command]
 fn send_core_command(sidecar: State<'_, Sidecar>, line: String) -> Result<(), String> {
@@ -43,6 +47,15 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let open = MenuItem::with_id(app, "open", "Abrir / Open", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Sair / Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let _tray = TrayIconBuilder::new().menu(&menu).tooltip("DeskDoor")
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "open" => { if let Some(w)=app.get_webview_window("main"){ let _=w.show(); let _=w.set_focus(); } }
+                    "quit" => app.exit(0),
+                    _ => {}
+                }).build(app)?;
             let sidecar = Sidecar::spawn(app.handle().clone())
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             app.manage(sidecar);
@@ -55,8 +68,14 @@ pub fn run() {
             send_core_command,
             trigger_panic_stop_all,
             get_panic_hotkey_status,
-            relaunch_as_admin
+            relaunch_as_admin,
+            set_tray_mode
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if TRAY_MODE.load(Ordering::Relaxed) { api.prevent_close(); let _ = window.hide(); }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("erro ao construir aplicação Tauri");
 
