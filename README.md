@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/cover.png" alt="DeskDoor" width="1280"></p>
+<p align="center"><img src="assets/cover.svg" alt="DeskDoor" width="1280"></p>
 
 # DeskDoor
 
