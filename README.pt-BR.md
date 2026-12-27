@@ -12,6 +12,9 @@ Nada roda em segundo plano: sem daemon, sem inicialização automática, sem con
 
 ![Painel do DeskDoor](assets/panel.svg)
 
+> [!WARNING]
+> **Build sem assinatura:** o `DeskDoor-Setup.exe` ainda não tem assinatura Authenticode, então o SmartScreen do Windows vai avisar na primeira execução. Confira o SHA-256 publicado antes de rodar. Atualizações automáticas **não estão ativas** nos builds atuais.
+
 ## O que está implementado hoje
 
 - **Ingresso embutido (`tsnet` + Funnel ou Relay zero-config)**:
@@ -34,8 +37,7 @@ Nada roda em segundo plano: sem daemon, sem inicialização automática, sem con
 - **Blackboard em RAM e Handoff de Sessão (`blackboard_read`, `blackboard_write`, `session_handoff`)**:
   - Notas compartilhadas efêmeras por workspace e pacotes estruturados de handoff (resumo, próximos passos, snapshot do blackboard e atividade recente) mantidos 100% em RAM com redação DLP — prontos para transferir trabalho entre IAs e zerados imediatamente no **STOP ALL** ou ao fechar.
 - **Conjunto completo de ações**: `fs_glob` (respeita .gitignore), `fs_search` com `file_glob`/`context_lines`/`files_only`, `fs_read` em lote, `fs_patch` atômico multi-arquivo, `fs_manage` (delete/move), processos em background (`proc_start`/`proc_read`/`proc_stop`, mortos no STOP ALL/fechar), `fs_read_image` (bloco image MCP redimensionado) e `check_run` com presets (`build`/`typecheck`/`lint`/`test`) ou `bin`+`args` configurável — tudo na mesma política/aprovação/DLP/staging. **Modo compacto** opcional expõe só `deskdoor_read` + `deskdoor_act` pra IA web pedir permissão uma vez; sessão solo esconde blackboard/handoff.
-- **Atualizações assinadas e aprovadas pelo dono (`core/internal/updater` + `core/cmd/deskdoor-sign`)**:
-  - Verifica somente com o app aberto quando o usuário clica em Ajustes (zero daemon ou tarefa agendada); valida assinatura Ed25519 do manifesto, bloqueia downgrade, exige aprovação explícita do usuário antes de baixar e confere SHA-256 + tamanho em tempo constante.
+- **Atualizações: ainda não ativas.** O código do atualizador assinado e aprovado pelo dono existe, mas fica fail-closed (sem chave/manifesto do mantenedor injetados); não é um recurso entregue hoje.
 - **Agregação de MCPs (local `stdio` + remoto Streamable HTTP)**:
   - Catálogo persistido (`upstreams.json`, `0600`) com runtime efêmero por sessão; servidores só sobem quando marcados na criação da sessão.
   - Prefixo obrigatório `alias__` em toda ferramenta agregada (nomes reservados bloqueados; nunca sobrescreve `fs_list`, `fs_read`, `fs_write`, `shell_exec`).
@@ -96,7 +98,7 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 | Claude (web) | Testado de ponta a ponta: listar/ler/escrever/shell ao vivo |
 | Gemini (web) | Testado de ponta a ponta, incluindo modo compacto (`deskdoor_read`/`deskdoor_act`) |
 | Grok (web) | Testado de ponta a ponta: listar/ler/escrever/shell ao vivo |
-| ChatGPT (web) | Ainda não validado de ponta a ponta — reporte problemas |
+| ChatGPT (web) | **Não suportado** até validar de ponta a ponta |
 | Outros clientes MCP | Streamable HTTP; sem teste salvo os acima |
 
 ## Tailscale Funnel em 60 segundos
@@ -120,6 +122,7 @@ Vídeo de demonstração: ainda não gravado.
 
 ## Atualizações
 
-Assinadas e só com aprovação do usuário; fail-closed até um build de
-release injetar chave pública + URL do manifesto do mantenedor. Veja
-[docs/RELEASING.md](docs/RELEASING.md).
+Não ativas nos builds atuais. O atualizador fica fail-closed até um
+build de release injetar chave pública + URL do manifesto do
+mantenedor; até lá, baixe versões novas manualmente e confira o
+SHA-256. Veja [docs/RELEASING.md](docs/RELEASING.md).

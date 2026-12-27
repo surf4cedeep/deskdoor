@@ -328,6 +328,7 @@ func TestMCPTTLZeroNeverExpiresAndFiniteTTLExpires(t *testing.T) {
 		WorkspaceRoot:        canonRoot,
 		FreedomLevel:         ipc.FreedomUnchained,
 		TTLMinutes:           0,
+		TTLUnlimited:         true,
 		ProtectedPathsLocked: true,
 	}, canonRoot)
 	if err != nil {

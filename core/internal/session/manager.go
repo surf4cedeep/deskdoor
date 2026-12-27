@@ -28,7 +28,9 @@ type Manager struct {
 	closeOne     sync.Once
 }
 
-var ErrInvalidTTL = errors.New("tempo limite inválido (valor negativo): informe 0 para sem limite ou um número inteiro de minutos maior que zero")
+const DefaultTTLMinutes = 30
+
+var ErrInvalidTTL = errors.New("tempo limite inválido: informe um número inteiro de minutos maior que zero, omita para o padrão de 30 minutos, ou use ttl_unlimited para sem limite")
 
 func NewManager(hooks Hooks) *Manager {
 	return NewManagerWithOptions(hooks, 1*time.Second, time.Now)
@@ -58,13 +60,17 @@ func (m *Manager) now() time.Time {
 }
 
 func (m *Manager) Create(req ipc.SessionCreatePayload, canonicalWorkspace string) (*Session, error) {
-	if req.TTLMinutes < 0 {
+	if req.TTLMinutes < 0 || (req.TTLUnlimited && req.TTLMinutes > 0) {
 		return nil, ErrInvalidTTL
 	}
 	now := m.now()
 	var expiresAt time.Time
-	if req.TTLMinutes > 0 {
-		expiresAt = now.Add(time.Duration(req.TTLMinutes) * time.Minute)
+	if !req.TTLUnlimited {
+		ttl := req.TTLMinutes
+		if ttl == 0 {
+			ttl = DefaultTTLMinutes
+		}
+		expiresAt = now.Add(time.Duration(ttl) * time.Minute)
 	}
 
 	s := &Session{
@@ -134,15 +140,22 @@ func (m *Manager) Update(req ipc.SessionUpdatePayload) (*Session, error) {
 	if req.AdminMode != nil {
 		s.AdminMode = *req.AdminMode
 	}
-	if req.ExtendTTLMinutes != nil {
-		if *req.ExtendTTLMinutes < 0 {
+	if req.ExtendTTLMinutes != nil || req.ExtendTTLUnlimited {
+		extend := 0
+		if req.ExtendTTLMinutes != nil {
+			extend = *req.ExtendTTLMinutes
+		}
+		if extend < 0 || (req.ExtendTTLUnlimited && extend > 0) {
 			s.mu.Unlock()
 			return nil, ErrInvalidTTL
 		}
-		if *req.ExtendTTLMinutes == 0 {
-			s.ExpiresAt = time.Time{} // sem limite (∞)
+		if req.ExtendTTLUnlimited {
+			s.ExpiresAt = time.Time{} // sem limite, só com flag explícita
 		} else {
-			s.ExpiresAt = m.now().Add(time.Duration(*req.ExtendTTLMinutes) * time.Minute)
+			if extend == 0 {
+				extend = DefaultTTLMinutes
+			}
+			s.ExpiresAt = m.now().Add(time.Duration(extend) * time.Minute)
 		}
 	}
 	s.mu.Unlock()

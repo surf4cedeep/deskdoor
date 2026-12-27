@@ -693,6 +693,7 @@ export default function App() {
           workspace_root: workspace.trim(),
           freedom_level: level,
           ttl_minutes: ttlCheck.value,
+          ttl_unlimited: ttlCheck.value === 0,
           protected_paths_locked: protectedLocked,
           admin_mode: false,
           upstream_ids:

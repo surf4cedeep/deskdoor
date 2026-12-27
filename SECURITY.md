@@ -20,10 +20,14 @@ to the machine, because at L3 it is one.
   (192-bit random token). Anyone with the URL is the session — no
   second factor, no client pinning. Treat it like a machine key;
   it dies with the session, TTL, STOP ALL, or closing the app.
-  POSTs are rate-limited per token (120/min, HTTP 429 above that).
-- **TTL:** new sessions default to 30 minutes. `0` means no limit —
-  the UI warns; a forgotten infinite session is an open door until
-  the app closes.
+  POSTs are rate-limited per token (120/min) and per source IP
+  (600/min); invalid/expired-token attempts are limited to 30/min
+  per IP, then HTTP 429.
+- **TTL:** enforced in the core, not just the UI: omitted/`0`
+  `ttl_minutes` means the 30-minute default. No limit requires the
+  explicit `ttl_unlimited` flag (the UI sends it only for `0`, with a
+  warning); a forgotten infinite session is an open door until the
+  app closes.
 - **Levels:** L0 read-only. L1 guarded (approval or a strict
   owner-approved allowlist). L2 automatic file work inside the
   workspace, but `shell_exec`/`proc_start` always need approval

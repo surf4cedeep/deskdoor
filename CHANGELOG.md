@@ -7,8 +7,8 @@
   effects); child processes get a cleaned environment; protected
   paths expanded (Azure, gcloud, gh, 1Password, Bitwarden, npm).
 - Security: per-token MCP rate limit (120 POSTs/min, 429 above);
-  new sessions default to a 30-minute TTL with an explicit warning
-  when set to no limit.
+  TTL default enforced in the core (omitted/`0` = 30 minutes; no
+  limit only via the explicit `ttl_unlimited` flag, UI warns).
 - CI: govulncheck, staticcheck, CodeQL, Dependabot, npm audit,
   cargo check; release workflow builds the Windows Setup with hashes
   and provenance.

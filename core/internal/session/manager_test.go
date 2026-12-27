@@ -47,6 +47,7 @@ func TestTTLZeroNeverExpiresAcrossAllLevelsIncludingL3(t *testing.T) {
 			WorkspaceRoot:        t.TempDir(),
 			FreedomLevel:         lv,
 			TTLMinutes:           0,
+			TTLUnlimited:         true,
 			ProtectedPathsLocked: true,
 		}, t.TempDir())
 		if err != nil {
@@ -266,12 +267,56 @@ func TestNegativeTTLRejectedOnCreateAndUpdate(t *testing.T) {
 
 	zero := 0
 	if _, err := mgr.Update(ipc.SessionUpdatePayload{
-		SessionID:        s.ID,
-		ExtendTTLMinutes: &zero,
+		SessionID:          s.ID,
+		ExtendTTLMinutes:   &zero,
+		ExtendTTLUnlimited: true,
 	}); err != nil {
 		t.Fatalf("Update para ExtendTTLMinutes=0 falhou: %v", err)
 	}
 	if !s.ExpiresAt.IsZero() {
 		t.Fatalf("esperava ExpiresAt zero após estender para 0, obteve %v", s.ExpiresAt)
+	}
+}
+
+func TestTTLDefault30InCoreWhenOmittedOrZero(t *testing.T) {
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	mgr := NewManagerWithOptions(Hooks{}, time.Hour, func() time.Time { return now })
+	defer mgr.Close()
+	for _, ttl := range []int{0} {
+		s, err := mgr.Create(ipc.SessionCreatePayload{
+			Label: "default", FreedomLevel: ipc.FreedomGuarded, TTLMinutes: ttl,
+		}, t.TempDir())
+		if err != nil {
+			t.Fatalf("Create(TTL=%d sem flag) falhou: %v", ttl, err)
+		}
+		want := now.Add(DefaultTTLMinutes * time.Minute)
+		if !s.ExpiresAt.Equal(want) {
+			t.Fatalf("TTL=%d sem flag: got=%v want=%v (padrão 30 no core)", ttl, s.ExpiresAt, want)
+		}
+	}
+	if _, err := mgr.Create(ipc.SessionCreatePayload{
+		Label: "conflito", FreedomLevel: ipc.FreedomGuarded, TTLMinutes: 10, TTLUnlimited: true,
+	}, t.TempDir()); err == nil {
+		t.Fatal("TTL>0 com ttl_unlimited deveria ser rejeitado")
+	}
+}
+
+func TestExtendTTLZeroWithoutFlagDefaults30(t *testing.T) {
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	mgr := NewManagerWithOptions(Hooks{}, time.Hour, func() time.Time { return now })
+	defer mgr.Close()
+	s, err := mgr.Create(ipc.SessionCreatePayload{
+		Label: "extend", FreedomLevel: ipc.FreedomGuarded, TTLUnlimited: true,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := 0
+	if _, err := mgr.Update(ipc.SessionUpdatePayload{SessionID: s.ID, ExtendTTLMinutes: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	want := now.Add(DefaultTTLMinutes * time.Minute)
+	if !s.ExpiresAt.Equal(want) {
+		t.Fatalf("extend 0 sem flag: got=%v want=%v", s.ExpiresAt, want)
 	}
 }

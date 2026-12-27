@@ -170,6 +170,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	sess, ok := s.sessions.GetByToken(token)
 	if !ok {
+		if r.Method != http.MethodOptions && !s.rate.allowInvalid(clientIP(r), time.Now()) {
+			setMCPCommonHeaders(w)
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		if r.Method != http.MethodOptions {
 			s.emitEntry(ipc.StreamEntryPayload{
 				ID:      "sec_" + newRandHex(6),
@@ -203,11 +209,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleGETStream(w, r, sess, token)
 		return
 	case http.MethodPost:
-		if !s.rate.allow(token, time.Now()) {
+		if !s.rate.allowIP(clientIP(r), time.Now()) || !s.rate.allow(token, time.Now()) {
 			w.Header().Set("Retry-After", "60")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"rate limit: too many requests for this session token"}}` + "\n"))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"rate limit: too many requests"}}` + "\n"))
 			return
 		}
 		if sess.MarkConnected(r.RemoteAddr, r.UserAgent()) {

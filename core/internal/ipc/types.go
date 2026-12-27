@@ -108,7 +108,8 @@ type SessionCreatePayload struct {
 	Label                  string       `json:"label"`
 	WorkspaceRoot          string       `json:"workspace_root"`
 	FreedomLevel           FreedomLevel `json:"freedom_level"`
-	TTLMinutes             int          `json:"ttl_minutes"` // 0 = sem limite (até fechar)
+	TTLMinutes             int          `json:"ttl_minutes"`             // omitido/0 = padrão 30 min no core
+	TTLUnlimited           bool         `json:"ttl_unlimited,omitempty"` // único caminho para sem limite
 	ProtectedPathsLocked   bool         `json:"protected_paths_locked"`
 	AdminMode              bool         `json:"admin_mode"`
 	UpstreamIDs            []string     `json:"upstream_ids,omitempty"`
@@ -123,7 +124,8 @@ type SessionUpdatePayload struct {
 	FreedomLevel         *FreedomLevel `json:"freedom_level,omitempty"`
 	ProtectedPathsLocked *bool         `json:"protected_paths_locked,omitempty"`
 	AdminMode            *bool         `json:"admin_mode,omitempty"`
-	ExtendTTLMinutes     *int          `json:"extend_ttl_minutes,omitempty"` // 0 = sem limite
+	ExtendTTLMinutes     *int          `json:"extend_ttl_minutes,omitempty"`   // 0 sem flag = padrão 30 min
+	ExtendTTLUnlimited   bool          `json:"extend_ttl_unlimited,omitempty"` // único caminho para sem limite
 	ConfirmUnchained     bool          `json:"confirm_unchained,omitempty"`
 }
 
