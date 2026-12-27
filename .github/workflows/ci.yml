@@ -10,13 +10,22 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.23'
       - name: test
         working-directory: core
         run: go test ./...
+      - name: coverage gate (>=50% total)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: core
+        shell: bash
+        run: |
+          go test ./... -coverprofile=cover.out > /dev/null
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "coverage total: ${total}%"
+          awk -v t="$total" 'BEGIN { exit !(t >= 50) }'
       - name: vet linux
         working-directory: core
         shell: bash
@@ -44,8 +53,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: npm
@@ -71,3 +80,13 @@ jobs:
         if: matrix.os == 'windows-latest'
         working-directory: instalador
         run: cargo check
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: matrix.os == 'windows-latest'
+        with:
+          go-version: '1.23'
+      - name: tauri build smoke (windows, no bundle)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          node scripts/build-core.mjs
+          npm run build:desktop
