@@ -2313,6 +2313,11 @@ export default function App() {
                       {t.ttlHint}
                     </span>
                   </div>
+                  {ttlInput.trim() === "0" && (
+                    <div role="alert" className="dd-l3-alert">
+                      <span className="t-body-sm">{t.ttlInfiniteWarning}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="dd-field dd-field-center">

@@ -95,6 +95,7 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 | --- | --- |
 | Claude (web) | Testado de ponta a ponta: listar/ler/escrever/shell ao vivo |
 | Gemini (web) | Testado de ponta a ponta, incluindo modo compacto (`deskdoor_read`/`deskdoor_act`) |
+| Grok (web) | Testado de ponta a ponta: listar/ler/escrever/shell ao vivo |
 | ChatGPT (web) | Ainda não validado de ponta a ponta — reporte problemas |
 | Outros clientes MCP | Streamable HTTP; sem teste salvo os acima |
 

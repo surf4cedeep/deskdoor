@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Security: L2 `shell_exec`/`proc_start` now require approval unless
+  they match the safe allowlist (cwd alone does not contain shell
+  effects); child processes get a cleaned environment; protected
+  paths expanded (Azure, gcloud, gh, 1Password, Bitwarden, npm).
+- Security: per-token MCP rate limit (120 POSTs/min, 429 above);
+  new sessions default to a 30-minute TTL with an explicit warning
+  when set to no limit.
+- CI: govulncheck, staticcheck, CodeQL, Dependabot, npm audit,
+  cargo check; release workflow builds the Windows Setup with hashes
+  and provenance.
 - Full action set: `fs_glob`, upgraded `fs_search`, batch `fs_read`,
   atomic `fs_patch`, `fs_manage`, background `proc_*`, `fs_read_image`,
   `check_run`.

@@ -95,6 +95,7 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 | --- | --- |
 | Claude (web) | Tested end to end: list/read/write/shell passed live |
 | Gemini (web) | Tested end to end, including compact mode (`deskdoor_read`/`deskdoor_act`) |
+| Grok (web) | Tested end to end: list/read/write/shell passed live |
 | ChatGPT (web) | Not yet validated end to end — report issues |
 | Other MCP clients | Streamable HTTP; untested unless listed above |
 

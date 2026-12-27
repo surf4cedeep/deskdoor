@@ -135,6 +135,7 @@ export interface Messages {
   l3ConfirmPrompt: string;
   ttlLabel: string;
   ttlHint: string;
+  ttlInfiniteWarning: string;
   ttlNegativeError: string;
   ttlInvalidError: string;
   protectedPathsTitle: string;
@@ -392,6 +393,7 @@ const PT_MESSAGES: Messages = {
     "Aviso L3 UNCHAINED: execução direta sem aprovação dentro do escopo. Confirmar?",
   ttlLabel: "Tempo limite (minutos)",
   ttlHint: "0 = sem limite",
+  ttlInfiniteWarning: "Sem limite: a sessão fica aberta até você encerrar ou fechar o app. A URL é a chave.",
   ttlNegativeError:
     "Tempo limite negativo não é aceito: o valor não pode ser menor que 0. Informe 0 para sem limite ou um número inteiro de minutos (ex.: 30).",
   ttlInvalidError:
@@ -697,6 +699,7 @@ const EN_MESSAGES: Messages = {
     "L3 UNCHAINED warning: direct execution without approval inside scope. Confirm?",
   ttlLabel: "Time limit (minutes)",
   ttlHint: "0 = no limit",
+  ttlInfiniteWarning: "No limit: the session stays open until you end it or close the app. The URL is the key.",
   ttlNegativeError:
     "Negative time limit is not allowed: value cannot be below 0. Enter 0 for no limit or a whole number of minutes (e.g. 30).",
   ttlInvalidError:

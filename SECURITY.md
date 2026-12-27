@@ -14,6 +14,38 @@ to the machine, because at L3 it is one.
 - Aggregated MCP tools are schema-pinned; drift blocks until re-approved.
 - `Ctrl+Alt+Shift+K` or STOP ALL cuts everything at once.
 
+## Threat model
+
+- **Capability URL:** auth is the per-session `/mcp/<token>` URL
+  (192-bit random token). Anyone with the URL is the session — no
+  second factor, no client pinning. Treat it like a machine key;
+  it dies with the session, TTL, STOP ALL, or closing the app.
+  POSTs are rate-limited per token (120/min, HTTP 429 above that).
+- **TTL:** new sessions default to 30 minutes. `0` means no limit —
+  the UI warns; a forgotten infinite session is an open door until
+  the app closes.
+- **Levels:** L0 read-only. L1 guarded (approval or a strict
+  owner-approved allowlist). L2 automatic file work inside the
+  workspace, but `shell_exec`/`proc_start` always need approval
+  unless they match the safe allowlist — a shell's working directory
+  does not contain its effects. L3 is full shell, same user, like
+  your own SSH; protected paths only hold while locked, and paths
+  named inside a shell command are not parsed by policy.
+- **Child environment:** spawned processes get a cleaned environment
+  (operational allowlist); owner tokens in the app environment are
+  not inherited.
+- **DLP:** output redaction is best-effort regex over known secret
+  formats. Encoded or unformatted secrets can pass.
+- **Relay:** the self-hosted relay terminates TLS and sees MCP
+  traffic. Only use a relay you operate or trust; Tailscale Funnel
+  avoids a third-party relay.
+- **CORS:** `Access-Control-Allow-Origin: *` is required for web AI
+  clients; it means any page holding the URL could call it. Never
+  paste a session URL into an untrusted page.
+- **Updates:** signed-manifest updates are fail-closed until a
+  release key and manifest URL are configured. The Windows Setup is
+  not Authenticode-signed yet; SmartScreen will warn.
+
 Found a hole? Open a private security advisory on GitHub, or an issue
 without exploit details if advisories are off. Please do not post a
 working exploit in public first.

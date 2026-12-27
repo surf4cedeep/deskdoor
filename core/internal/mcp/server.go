@@ -76,6 +76,7 @@ type Server struct {
 	getSessionMux func(sessionID string) *upstream.SessionMux
 	board         *blackboard.Store
 	procs         *executor.ProcManager
+	rate          *rateLimiter
 	httpServer    *http.Server
 }
 
@@ -96,6 +97,7 @@ func NewServer(cfg Config) *Server {
 		getSessionMux: cfg.GetSessionMux,
 		board:         board,
 		procs:         executor.NewProcManager(),
+		rate:          newRateLimiter(),
 	}
 	s.httpServer = &http.Server{
 		Handler:           s,
@@ -201,6 +203,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleGETStream(w, r, sess, token)
 		return
 	case http.MethodPost:
+		if !s.rate.allow(token, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"rate limit: too many requests for this session token"}}` + "\n"))
+			return
+		}
 		if sess.MarkConnected(r.RemoteAddr, r.UserAgent()) {
 			s.notifySession(sess)
 		}
