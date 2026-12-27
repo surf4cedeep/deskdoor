@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/cover.svg" alt="DeskDoor" width="720"></p>
 
-<h1 align="center">Nada liga sozinho.</h1>
+<h1 align="center">Melhor alternativa pra funçoes externas</h1>
 
 <p align="center"><b>Suas IAs web trabalhando no seu PC — no nível de liberdade que você escolhe.</b><br>
 Gemini, Claude, ChatGPT e Grok na sua máquina, sem ficar colando prompt. Fechou a janela, tudo para: túnel, sessões e processos filhos.</p>

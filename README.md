@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/cover.svg" alt="DeskDoor" width="720"></p>
 
-<h1 align="center">Nothing starts on its own.</h1>
+<h1 align="center">The best alternative for external functions</h1>
 
 <p align="center"><b>Your web AIs working on your PC — at the freedom level you pick.</b><br>
 Gemini, Claude, ChatGPT and Grok on your own machine, no copy-pasting prompts. Close the window and everything stops: tunnel, sessions, child processes.</p>
