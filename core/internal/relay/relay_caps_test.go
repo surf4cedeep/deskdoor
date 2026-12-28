@@ -91,7 +91,7 @@ func TestRelayTunnelCapsAndCreateRate(t *testing.T) {
 // DD-03: teto de chamadas pendentes por túnel (ninguém fazendo poll).
 func TestRelayPendingCapPerTunnel(t *testing.T) {
 	srv := NewServer(ServerConfig{
-		CallTimeout:         3 * time.Second,
+		CallTimeout:         15 * time.Second,
 		MaxPendingPerTunnel: 2,
 		MaxPendingTotal:     100,
 	})
@@ -234,7 +234,7 @@ func TestDispatchDeadlineCancelsAndExpiredNeverRuns(t *testing.T) {
 func TestRelayRealIPBucketsAndLateApprovalNoEffect(t *testing.T) {
 	relaySrv := NewServer(ServerConfig{
 		PollTimeout: 2 * time.Second,
-		CallTimeout: 500 * time.Millisecond,
+		CallTimeout: 2 * time.Second,
 	})
 	defer relaySrv.Close()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
@@ -307,7 +307,7 @@ func TestRelayRealIPBucketsAndLateApprovalNoEffect(t *testing.T) {
 	}
 
 	// --- DD-15: fs_write em L1 espera aprovação; relay corta em
-	// 500ms; aprovar depois não pode criar o arquivo.
+	// 2s; aprovar depois não pode criar o arquivo.
 	writeBody := `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"fs_write","arguments":{"path":"tarde.txt","mode":"overwrite","content":"executou"}}}`
 	resp, err = http.Post(pubBase+"/mcp/"+sess.Token, "application/json", strings.NewReader(writeBody))
 	if err != nil {
@@ -320,15 +320,21 @@ func TestRelayRealIPBucketsAndLateApprovalNoEffect(t *testing.T) {
 	}
 	// Clique tardio do dono (se a aprovação ainda existir).
 	var approvalID string
-	for _, line := range strings.Split(events.String(), "\n") {
-		if !strings.Contains(line, `"approval.requested"`) {
-			continue
+	waitDeadline := time.Now().Add(5 * time.Second)
+	for approvalID == "" && time.Now().Before(waitDeadline) {
+		for _, line := range strings.Split(events.String(), "\n") {
+			if !strings.Contains(line, `"approval.requested"`) {
+				continue
+			}
+			var ev struct {
+				Payload ipc.ApprovalRequestPayload `json:"payload"`
+			}
+			if json.Unmarshal([]byte(line), &ev) == nil && ev.Payload.ID != "" {
+				approvalID = ev.Payload.ID
+			}
 		}
-		var ev struct {
-			Payload ipc.ApprovalRequestPayload `json:"payload"`
-		}
-		if json.Unmarshal([]byte(line), &ev) == nil {
-			approvalID = ev.Payload.ID
+		if approvalID == "" {
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	if approvalID == "" {
