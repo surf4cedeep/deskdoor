@@ -19,43 +19,7 @@ Local [MCP](https://modelcontextprotocol.io/) gateway for your PC: embedded Tail
 
 ## Security in one paragraph
 
-<<<<<<< HEAD
 A session URL is a machine key for that session. L3 is same-user shell, like your own SSH. Protected paths and DLP are safety nets, not guarantees. Read [SECURITY.md](SECURITY.md) before handing a URL to any model.
-=======
-- **Embedded ingress (`tsnet` + Funnel or Zero-Config Relay)**:
-  - Runs embedded inside `deskdoor-core`; keeps node identity across sessions and restarts, with one-click **Create new node** reset in Settings.
-  - Optional **Zero-Config Relay** mode (`--relay-url` / `DESKDOOR_RELAY_URL` or in the Connect screen) backed by the included in-RAM `deskdoor-relay` server (`core/cmd/deskdoor-relay`) — no Tailscale account, DNS, or ACL needed, still auto-sleeping OFFLINE with zero background tunnels.
-  - Fast stale/deleted-node detection (`NODE_STATE_STALE` / `NODE_NEEDS_MACHINE_AUTH`) with actionable cause + next step in PT and EN.
-  - Pre-warms and validates the Let's Encrypt TLS certificate with retry before exposing the public URL.
-  - Streamable HTTP MCP endpoint (`/mcp/<token>`) supporting `initialize` protocol negotiation, `tools/list`, `tools/call`, SSE streams, JSON-RPC batches, CORS preflight, and clean `404` on `/.well-known/*` OAuth discovery probes.
-- **Freedom levels & fail-closed policy (`L0`–`L3`)**:
-  - `L0_READ`: read-only inside the session workspace.
-  - `L1_GUARDED`: writes and shell commands require explicit approval; session allowlist (`Allow pattern`) is restricted to simple, non-chained commands without shell metacharacters, path traversal, absolute paths, sensitive targets, or shell/interpreter binaries.
-  - `L2_SCOPED`: automatic for files inside the workspace; shell/proc_start always require approval unless on your safe allowlist; external paths require approval.
-  - `L3_UNCHAINED`: direct execution inside scope; protected paths (`.env`, `.ssh`, `.aws`, keys) remain blocked while locked, and the DeskDoor config directory is **always** blocked at every level.
-- **Output DLP (secret redaction)**:
-  - Automatically redacts private keys (PEM), provider tokens (AWS, GitHub, OpenAI, Anthropic, Google, Slack, Stripe, Tailscale), JWTs, `Authorization` headers, URL credentials, and explicit secret assignments from `fs_read`, `shell_exec`, aggregated MCP outputs, diffs, and errors before returning to the MCP client or logging to the stream.
-- **Git Staging Workspace (optional per session)**:
-  - Runs the session inside an ephemeral `git worktree` (`deskdoor/stage-*`) keeping the real repository untouched until the owner explicitly runs **Apply** (validated with `git apply --check`) or **Discard**; closing the session or triggering **STOP ALL** removes the worktree and branch with zero orphans.
-- **Typed shell-less tools (`fs_search`, `git_read`, `test_run`)**:
-  - Pure-Go workspace search (`fs_search`, automatically skipping protected paths), read-only typed Git (`git_read`: `status`, `diff`, `log`, `branch`), and typed test runners (`test_run`: `go`, `cargo`, `npm`, `pytest`) executed directly without spawning any shell, with strict argument validation and output DLP.
-- **In-RAM Blackboard & Session Handoff (`blackboard_read`, `blackboard_write`, `session_handoff`)**:
-  - Ephemeral per-workspace shared notes and structured handoff bundles (summary, next steps, blackboard snapshot, recent activity) kept 100% in RAM with DLP redaction — ready to transfer work between AI clients and wiped immediately on **STOP ALL** or shutdown.
-- **Full action set**: `fs_glob` (gitignore-aware), `fs_search` with `file_glob`/`context_lines`/`files_only`, batch `fs_read`, atomic multi-file `fs_patch`, `fs_manage` (delete/move), background processes (`proc_start`/`proc_read`/`proc_stop`, killed on STOP ALL/close), `fs_read_image` (resized MCP image block), and `check_run` presets (`build`/`typecheck`/`lint`/`test`) or configurable `bin`+`args` — all under the same policy/approval/DLP/staging. Optional **compact mode** exposes only `deskdoor_read` + `deskdoor_act` so web AIs ask permission once; solo sessions hide blackboard/handoff.
-- **Updates: not enabled yet.** The signed, user-approved updater code exists but stays fail-closed (maintainer public key embedded; signed manifest not hosted yet); it is not a shipped feature today.
-- **MCP aggregation (local `stdio` + remote Streamable HTTP)**:
-  - Persisted catalog (`upstreams.json`, `0600`) with ephemeral per-session runtime; servers only start when checked at session creation.
-  - Mandatory `alias__` tool prefixing (reserved names blocked; never overrides `fs_list`, `fs_read`, `fs_write`, `shell_exec`).
-  - Per-tool `enabled` + `require_approval` review (default: approve all; disabled tools are omitted from `tools/list`).
-  - SHA-256 pinning of `name`/`description`/`inputSchema` with automatic blocking and diff-based re-approval on drift.
-  - Tools only (`sampling` rejected; `resources` and `prompts` omitted).
-  - Credentials stored exclusively in the OS vault (Windows DPAPI / Linux Secret Service, fail-closed if unavailable) and resolved in RAM only.
-  - Local `stdio` MCPs start from a clean environment, run inside Job Objects / process groups, and are blocked when DeskDoor runs elevated (UAC/root).
-  - Sessions with any remote HTTP MCP force approval on `shell_exec` and `fs_write` unless explicitly unlocked by checkbox.
-- **Desktop app & Windows installer**:
-  - Tauri v2 + React desktop UI (PT-BR and EN) with custom frameless titlebar, chronological execution stream, file-write undo, and global panic shortcut `Ctrl+Alt+Shift+K` (**STOP ALL**).
-  - Standalone Windows installer (`DeskDoor-Setup.exe`) with silent install/uninstall and zero background services.
->>>>>>> origin/main
 
 ## Quick start
 
@@ -96,15 +60,12 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 
 **Does it run in the background?** No. No system service, no login item.
 
-<<<<<<< HEAD
 **Do I need a Tailscale account?** For Funnel, yes. Or run [deskdoor-relay](docs/relay.md) on a host you trust.
 
 **Is there a hosted DeskDoor relay?** No.
 
 **Are auto-updates on?** No.
 
-=======
->>>>>>> origin/main
 Not enabled in current builds. The maintainer Ed25519 public key is
 embedded in the core, but the signed manifest is not hosted yet
 (manifest URL still a placeholder), so the updater stays fail-closed;

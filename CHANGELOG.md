@@ -7,12 +7,9 @@
   hosted yet, so updates remain fail-closed until its HTTPS URL
   is configured.
 
-<<<<<<< HEAD
 - Docs/repo: lean README (EN/PT) with FAQ; docs for architecture,
   policy, tools, connectors, funnel, relay, building; issue/PR
   templates, CODEOWNERS, label catalog; expanded CONTRIBUTING/SUPPORT.
-=======
->>>>>>> origin/main
 - Security: L2 `shell_exec`/`proc_start` now require approval unless
   they match the safe allowlist (cwd alone does not contain shell
   effects); child processes get a cleaned environment; protected
