@@ -118,38 +118,116 @@ func TestSignedManifestCheckDownloadTamperAndApproval(t *testing.T) {
 }
 
 // DD-04: variáveis DESKDOOR_UPDATE_* no ambiente são ignoradas — com
-// Config vazia, o check segue fail-closed nos defaults embutidos, mesmo
-// com env apontando para manifesto/chave do atacante.
+// Config vazia, o check usa só os defaults embutidos (URL + chave),
+// mesmo com env apontando para manifesto/chave do atacante.
 func TestCheckIgnoresEnvOverrides(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hit := false
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hit = true
+	attackerPub, attackerPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	legitHit := false
+	legit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		legitHit = true
 		env, _ := SignEnvelope(Manifest{Version: "9.9.9"}, priv)
 		_ = json.NewEncoder(w).Encode(env)
 	}))
-	defer ts.Close()
+	defer legit.Close()
 
-	t.Setenv("DESKDOOR_UPDATE_MANIFEST_URL", ts.URL+"/manifest.json")
-	t.Setenv("DESKDOOR_UPDATE_PUBKEY_HEX", hex.EncodeToString(pub))
+	attackerHit := false
+	attacker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attackerHit = true
+		env, _ := SignEnvelope(Manifest{Version: "9.9.9"}, attackerPriv)
+		_ = json.NewEncoder(w).Encode(env)
+	}))
+	defer attacker.Close()
 
-	// DefaultManifestURL é vazio (placeholder): fail-closed, sem fetch.
-	if _, err := Check(context.Background(), Config{}); err == nil {
-		t.Fatal("Check com env de atacante devia falhar fechado nos defaults")
+	// Defaults embutidos apontados para o servidor legítimo do teste;
+	// o env tenta desviar para o do atacante e deve ser ignorado.
+	oldURL, oldKey := DefaultManifestURL, DefaultPublicKeyHex
+	DefaultManifestURL = legit.URL + "/signed.json"
+	DefaultPublicKeyHex = hex.EncodeToString(pub)
+	t.Cleanup(func() { DefaultManifestURL, DefaultPublicKeyHex = oldURL, oldKey })
+
+	t.Setenv("DESKDOOR_UPDATE_MANIFEST_URL", attacker.URL+"/signed.json")
+	t.Setenv("DESKDOOR_UPDATE_PUBKEY_HEX", hex.EncodeToString(attackerPub))
+
+	chk, err := Check(context.Background(), Config{})
+	if err != nil || !chk.SignatureVerified || chk.LatestVersion != "9.9.9" {
+		t.Fatalf("Check nos defaults embutidos falhou: chk=%+v err=%v", chk, err)
 	}
-	if hit {
+	if !legitHit {
+		t.Fatal("manifesto dos defaults embutidos não foi consultado")
+	}
+	if attackerHit {
 		t.Fatal("manifesto do env foi consultado: override de ambiente ainda ativo")
 	}
+}
 
-	// Config explícita (testes) continua funcionando.
-	chk, err := Check(context.Background(), Config{
-		ManifestURL:  ts.URL + "/manifest.json",
-		PublicKeyHex: hex.EncodeToString(pub),
-	})
-	if err != nil || !chk.SignatureVerified || chk.LatestVersion != "9.9.9" {
-		t.Fatalf("Check com Config explícita falhou: chk=%+v err=%v", chk, err)
+// URL ativa desde a v0.1.2: signed.json da release mais recente no
+// GitHub. Builds 0.1.0/0.1.1 não têm URL e atualizam manualmente.
+func TestDefaultManifestURL(t *testing.T) {
+	const want = "https://github.com/surf4cedeep/deskdoor/releases/latest/download/signed.json"
+	if DefaultManifestURL != want {
+		t.Fatalf("DefaultManifestURL = %q, esperado %q", DefaultManifestURL, want)
+	}
+	if _, err := ValidateUpdateURL(DefaultManifestURL); err != nil {
+		t.Fatalf("DefaultManifestURL rejeitada pela validação: %v", err)
+	}
+	if CurrentVersion != "0.1.2" {
+		t.Fatalf("CurrentVersion = %q, esperado 0.1.2", CurrentVersion)
+	}
+	if _, err := ParsePublicKeyHex(DefaultPublicKeyHex); err != nil {
+		t.Fatalf("DefaultPublicKeyHex inválida: %v", err)
+	}
+}
+
+// Assinatura válida verifica; qualquer adulteração falha fechado.
+func TestVerifyEnvelopeTamperFailClosed(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := SignEnvelope(Manifest{Version: "0.1.2"}, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := VerifyEnvelope(env, pub)
+	if err != nil || m.Version != "0.1.2" {
+		t.Fatalf("envelope íntegro rejeitado: m=%+v err=%v", m, err)
+	}
+
+	tamperedManifest := env
+	tamperedManifest.ManifestJSON = strings.Replace(env.ManifestJSON, "0.1.2", "9.9.9", 1)
+	if _, err := VerifyEnvelope(tamperedManifest, pub); err == nil {
+		t.Fatal("manifesto adulterado aceito")
+	}
+
+	tamperedSig := env
+	sig := []byte(env.SignatureBase64)
+	if sig[0] == 'A' {
+		sig[0] = 'B'
+	} else {
+		sig[0] = 'A'
+	}
+	tamperedSig.SignatureBase64 = string(sig)
+	if _, err := VerifyEnvelope(tamperedSig, pub); err == nil {
+		t.Fatal("assinatura adulterada aceita")
+	}
+
+	otherPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyEnvelope(env, otherPub); err == nil {
+		t.Fatal("envelope aceito com chave pública errada")
+	}
+
+	if _, err := VerifyEnvelope(SignedEnvelope{}, pub); err == nil {
+		t.Fatal("envelope vazio aceito")
 	}
 }

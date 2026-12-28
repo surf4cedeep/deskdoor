@@ -957,7 +957,7 @@ export default function App() {
                 <span className="t-label-sm uppercase tracking-wider dd-text-subtle">
                   {t.updatesSectionHeading}
                 </span>
-                <span className="t-mono-sm dd-support-network">v0.1.1</span>
+                <span className="t-mono-sm dd-support-network">v0.1.2</span>
               </div>
 
               <p className="t-body-sm dd-connect-desc">{t.updatesPolicyDesc}</p>
@@ -1037,7 +1037,7 @@ export default function App() {
           </div>
 
           <footer className="dd-settings-footer">
-            <span className="t-mono-sm dd-text-subtle">v0.1.1</span>
+            <span className="t-mono-sm dd-text-subtle">v0.1.2</span>
           </footer>
         </section>
       </main>

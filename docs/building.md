@@ -43,5 +43,6 @@ go run ./cmd/deskdoor-core --dev-addr 127.0.0.1:8787
 
 ## Release
 
-See [RELEASING.md](RELEASING.md). Updates stay fail-closed until a
-maintainer injects the public key + manifest URL.
+See [RELEASING.md](RELEASING.md). From v0.1.2 the updater checks
+the signed manifest of the latest GitHub release; every release
+attaches its own `signed.json`.

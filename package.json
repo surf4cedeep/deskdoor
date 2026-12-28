@@ -1,7 +1,7 @@
 {
   "name": "deskdoor",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "scripts": {
     "dev": "npm --prefix desktop run tauri dev",
     "build": "npm --prefix desktop run tauri build -- --no-bundle && node scripts/build-installer.mjs",
