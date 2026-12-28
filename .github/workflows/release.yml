@@ -45,8 +45,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="> [!WARNING]
-          > **Unsigned build:** DeskDoor-Setup.exe has no Authenticode signature yet, so Windows SmartScreen will warn on first run. Verify the SHA-256 in SHA256SUMS-setup.txt before running. Auto-updates are not enabled in this build."
-          gh release upload "${{ github.ref_name }}" dist/* --clobber || gh release create "${{ github.ref_name }}" dist/* --notes "$notes"
+          > **Unsigned build:** DeskDoor-Setup.exe has no Authenticode signature yet, so Windows SmartScreen will warn on first run. Verify the SHA-256 in SHA256SUMS-setup.txt before running. Auto-update is on from v0.1.2: the app checks the signed manifest (signed.json) on the latest release, verifies the Ed25519 signature, and only downloads after your approval; the installer never runs by itself."
+          gh release upload "${{ github.ref_name }}" dist/* --clobber || gh release create "${{ github.ref_name }}" dist/* --prerelease --notes "$notes"
 
   setup-windows:
     runs-on: windows-latest
@@ -81,4 +81,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release upload "${{ github.ref_name }}" dist/DeskDoor-Setup.exe dist/SHA256SUMS-setup.txt --clobber
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release upload "${{ github.ref_name }}" dist/DeskDoor-Setup.exe dist/SHA256SUMS-setup.txt --clobber
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "${{ github.ref_name }}" dist/DeskDoor-Setup.exe dist/SHA256SUMS-setup.txt --prerelease --notes "DeskDoor ${{ github.ref_name }}. Unsigned build: Windows SmartScreen will warn on first run. Auto-update is on from v0.1.2 via the signed manifest (signed.json) on the latest release."
+            if ($LASTEXITCODE -ne 0) { gh release upload "${{ github.ref_name }}" dist/DeskDoor-Setup.exe dist/SHA256SUMS-setup.txt --clobber }
+          }
