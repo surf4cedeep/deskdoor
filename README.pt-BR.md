@@ -17,7 +17,7 @@ Gateway [MCP](https://modelcontextprotocol.io/) local para o seu PC: nó Tailsca
 ![Como o DeskDoor funciona](assets/how.svg)
 
 > [!WARNING]
-> **Build sem assinatura:** o `DeskDoor-Setup.exe` ainda não tem Authenticode. O SmartScreen vai avisar. Confira o SHA-256 publicado antes de rodar. **Atualizações automáticas não estão ativas** nos builds atuais.
+> **Build sem assinatura:** o `DeskDoor-Setup.exe` ainda não tem Authenticode. O SmartScreen vai avisar. Confira o SHA-256 publicado antes de rodar. Da v0.1.2 em diante, **atualização automática assinada está ativa, com a sua aprovação** — nada baixa nem instala sem o seu clique (veja o FAQ).
 
 ## Segurança em um parágrafo
 

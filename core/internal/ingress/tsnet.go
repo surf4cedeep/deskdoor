@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,6 +120,27 @@ func (t *TsnetIngress) Hostname() string {
 	return t.hostname
 }
 
+// validTailscaleAuthURL aceita só https em host da Tailscale
+// (login.tailscale.com e subdomínios). Sem userinfo, sem porta
+// estranha, sem espaço/controle (DD-16).
+func validTailscaleAuthURL(raw string) bool {
+	if raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, " \t\r\n\x00") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "tailscale.com" && !strings.HasSuffix(host, ".tailscale.com") {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	return true
+}
+
 func (t *TsnetIngress) HasSavedState() bool {
 	return hasAuthenticatedStateFile(filepath.Join(t.stateDir, "tailscaled.state"))
 }
@@ -201,6 +223,14 @@ func (t *TsnetIngress) Authenticate(ctx context.Context, authKey string) error {
 			return errors.New(*n.ErrMessage)
 		}
 		if n.BrowseToURL != nil && *n.BrowseToURL != "" && *n.BrowseToURL != lastAuthURL {
+			if !validTailscaleAuthURL(*n.BrowseToURL) {
+				// DD-16: a URL vira link clicável na UI; só https
+				// de host Tailscale atravessa. Outra coisa é erro
+				// com próximo passo, nunca link.
+				msg := "URL de autenticação inesperada recebida do nó Tailscale (esperado https://login.tailscale.com). Próximo passo: tente autenticar de novo; se repetir, clique em \"Criar novo nó\"."
+				t.setError("AUTH_URL_INVALID", msg)
+				return errors.New(msg)
+			}
 			lastAuthURL = *n.BrowseToURL
 			t.emitStatus(ipc.IngressStatusPayload{
 				Status:  ipc.IngressConnecting,

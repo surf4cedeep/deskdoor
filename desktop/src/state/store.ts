@@ -95,6 +95,21 @@ function collectDrifts(sessions: Record<string, SessionView>): PinDriftPayload[]
   return Array.from(map.values());
 }
 
+// DD-16: a authURL vira link clicável; só https de host Tailscale
+// é mantida (o core já valida — aqui é defesa em profundidade).
+function validTailscaleAuthURL(raw: string): string {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== "https:" || u.username || u.password) return "";
+    if (host !== "tailscale.com" && !host.endsWith(".tailscale.com")) return "";
+    if (u.port && u.port !== "443") return "";
+    return raw;
+  } catch {
+    return "";
+  }
+}
+
 function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
   switch (ev.type) {
     case "core.ready":
@@ -124,7 +139,7 @@ function applyEvent(prev: DeskDoorState, ev: CoreEvent): DeskDoorState {
         ...prev,
         ingressStatus: ev.payload.status,
         publicURL: ev.payload.public_url ?? "",
-        authURL: ev.payload.auth_url ?? "",
+        authURL: validTailscaleAuthURL(ev.payload.auth_url ?? ""),
         ingressErrorCode: ev.payload.error_code ?? "",
         ingressError: ev.payload.error_message ?? "",
       };

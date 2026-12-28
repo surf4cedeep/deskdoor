@@ -436,3 +436,32 @@ func TestListenFunnelWithRetryAndClassifyFunnelErr(t *testing.T) {
 	}
 	_ = ln.Close()
 }
+
+// DD-16: authURL só https de host Tailscale.
+func TestValidTailscaleAuthURL(t *testing.T) {
+	valid := []string{
+		"https://login.tailscale.com/a/abc123",
+		"https://tailscale.com/login",
+		"https://controlplane.tailscale.com/a/x?y=1",
+	}
+	for _, u := range valid {
+		if !validTailscaleAuthURL(u) {
+			t.Errorf("válida rejeitada: %s", u)
+		}
+	}
+	invalid := []string{
+		"http://login.tailscale.com/a/abc",
+		"https://login.tailscale.com.evil.com/a/abc",
+		"https://evil.com/a/abc",
+		"https://user:pass@login.tailscale.com/a/abc",
+		"https://login.tailscale.com:8443/a/abc",
+		"javascript:alert(1)",
+		"https://login.tailscale.com/a/abc def",
+		"",
+	}
+	for _, u := range invalid {
+		if validTailscaleAuthURL(u) {
+			t.Errorf("inválida aceita: %s", u)
+		}
+	}
+}

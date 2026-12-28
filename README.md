@@ -17,7 +17,7 @@ Local [MCP](https://modelcontextprotocol.io/) gateway for your PC: embedded Tail
 ![How DeskDoor works](assets/how.svg)
 
 > [!WARNING]
-> **Unsigned build:** `DeskDoor-Setup.exe` has no Authenticode signature yet. Windows SmartScreen will warn. Verify the published SHA-256 before running. **Auto-updates are not enabled** in current builds.
+> **Unsigned build:** `DeskDoor-Setup.exe` has no Authenticode signature yet. Windows SmartScreen will warn. Verify the published SHA-256 before running. From v0.1.2, **signed auto-updates are on, with your approval** — nothing downloads or installs without your click (see FAQ).
 
 ## Security in one paragraph
 
