@@ -232,15 +232,23 @@ func Evaluate(req EvalRequest) EvalResult {
 // sugestão só existe com subcomando conhecido e de baixo risco, e
 // sempre presa a ele: "git status *", nunca "git *" (DD-13).
 var subcommandTools = map[string]map[string]bool{
-	"git":     {"status": true, "diff": true, "log": true, "branch": true, "show": true},
-	"docker":  {"ps": true, "images": true, "logs": true, "inspect": true},
+	// git branch fora: "git branch *" auto-aprovava -D/-m/-f.
+	"git": {"status": true, "diff": true, "log": true, "show": true},
+	// docker inspect fora: expõe Env/config de container (segredos).
+	"docker": {"ps": true, "images": true, "logs": true},
+	// kubectl get/describe só com recurso seguro preso no padrão
+	// ("kubectl get pods *"); get secret nunca vira sugestão.
 	"kubectl": {"get": true, "describe": true, "logs": true},
 	"npm":     {"test": true},
 	"pnpm":    {"test": true},
 	"yarn":    {"test": true},
-	"bun":     {"test": true},
-	"go":      {"test": true, "vet": true, "build": true, "list": true},
-	"cargo":   {"test": true, "check": true, "build": true, "clippy": true},
+	// go build fora: -o escreve binário onde quiser. go test/vet/list
+	// ficam, mas flags de execução (-exec/-toolexec/...) nunca
+	// auto-aprovam (session.hasDangerousToolArgs).
+	"go": {"test": true, "vet": true, "list": true},
+	// cargo: build/check/clippy/test executam build.rs e scripts do
+	// workspace; sem sugestão, igual make.
+	"cargo": {},
 	// make: qualquer alvo é código arbitrário; sem sugestão.
 	"make": {},
 }
@@ -260,7 +268,14 @@ func suggestCommandPattern(cmd string) string {
 			return ""
 		}
 		candidate := fields[0] + " " + fields[1]
-		if len(fields) > 2 {
+		rest := 2
+		if exe == "kubectl" && (fields[1] == "get" || fields[1] == "describe") && len(fields) > 2 {
+			// Recurso preso no padrão: "kubectl get pods *", nunca
+			// "kubectl get *" (que liberaria get secret depois).
+			candidate += " " + fields[2]
+			rest = 3
+		}
+		if len(fields) > rest {
 			candidate += " *"
 		}
 		if !session.IsSafeAllowPattern(candidate) {

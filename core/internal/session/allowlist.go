@@ -155,6 +155,86 @@ func argEscapesOrTouchesSensitive(arg string) bool {
 	return false
 }
 
+// hasDangerousToolArgs bloqueia auto-aprovação de formas perigosas de
+// ferramentas multi-subcomando, mesmo com padrão salvo manualmente:
+// o padrão sugerido é preso ao subcomando, mas os argumentos depois
+// dele variam ("go test *" não pode liberar "go test -exec=...").
+// Vale para padrão e para comando (MatchSafeAllowPattern exige os dois).
+func hasDangerousToolArgs(exe string, tokens []string) bool {
+	if len(tokens) < 2 {
+		return false
+	}
+	sub := strings.ToLower(tokens[1])
+	args := tokens[2:]
+	flagName := func(a string) string {
+		if i := strings.IndexByte(a, '='); i >= 0 {
+			return a[:i]
+		}
+		return a
+	}
+	switch exe {
+	case "kubectl":
+		if sub == "get" || sub == "describe" {
+			// Sem recurso preso, ou recurso que expõe segredo, nunca
+			// auto-aprova: "kubectl get *", "kubectl get secret".
+			if len(args) == 0 || args[0] == "*" || strings.HasPrefix(args[0], "-") {
+				return true
+			}
+			res := strings.ToLower(args[0])
+			if i := strings.IndexByte(res, '/'); i >= 0 {
+				res = res[:i]
+			}
+			for _, bad := range []string{"secret", "configmap", "serviceaccount", "token", "all"} {
+				if res == bad || res == bad+"s" || strings.Contains(res, ","+bad) || strings.HasPrefix(res, bad+",") {
+					return true
+				}
+			}
+		}
+	case "git":
+		for _, a := range args {
+			// --output escreve arquivo; --ext-diff executa driver externo.
+			if a == "--ext-diff" || flagName(a) == "--output" {
+				return true
+			}
+		}
+		if sub == "branch" {
+			for _, a := range args {
+				switch flagName(a) {
+				case "-D", "-d", "-m", "-M", "-f", "-c", "-C", "-u",
+					"--force", "--delete", "--move", "--copy",
+					"--edit-description", "--set-upstream-to", "--unset-upstream":
+					return true
+				}
+			}
+		}
+	case "docker":
+		// inspect expõe Env/config completa do container (segredos).
+		if sub == "inspect" {
+			return true
+		}
+	case "go":
+		// build escreve binário (-o) e roda codegen; sem auto-aprovação.
+		if sub == "build" {
+			return true
+		}
+		for _, a := range args {
+			switch flagName(a) {
+			case "-exec", "-toolexec", "-vettool", "-o",
+				"-ldflags", "-gcflags", "-asmflags", "-overlay":
+				return true
+			}
+		}
+	case "cargo":
+		// Qualquer subcomando de compilação executa build.rs/scripts
+		// do workspace antes de qualquer teste rodar.
+		switch sub {
+		case "build", "check", "clippy", "test", "run", "bench", "doc":
+			return true
+		}
+	}
+	return false
+}
+
 // IsSafeAllowPattern valida se um padrão de allowlist L1 é seguro para ser salvo.
 func IsSafeAllowPattern(pattern string) bool {
 	pattern = strings.TrimSpace(pattern)
@@ -170,6 +250,9 @@ func IsSafeAllowPattern(pattern string) bool {
 		return false
 	}
 	if _, blocked := blockedAllowlistExecutables[normExe]; blocked {
+		return false
+	}
+	if hasDangerousToolArgs(normExe, tokens) {
 		return false
 	}
 	// Wildcard "*" só é permitido como último token inteiro (ex.: "pytest *", "go test *").
@@ -204,6 +287,9 @@ func IsSafeSimpleCommandForAllowlist(command string) bool {
 		return false
 	}
 	if _, blocked := blockedAllowlistExecutables[normExe]; blocked {
+		return false
+	}
+	if hasDangerousToolArgs(normExe, tokens) {
 		return false
 	}
 	for _, arg := range tokens[1:] {

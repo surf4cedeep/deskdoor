@@ -516,6 +516,15 @@ func (s *Server) handlePublicForward(w http.ResponseWriter, r *http.Request, res
 			http.Error(w, "tunnel closed", http.StatusBadGateway)
 			return
 		}
+		if !time.Now().Before(deadline) {
+			// Resposta tardia: o deadline do cliente vence no mesmo
+			// instante do timer daqui, e o select escolheria entre
+			// entregar o erro do core como 200 ou o 504. Quem passou
+			// do prazo é timeout, sempre — nunca sucesso tardio.
+			cleanupPending()
+			http.Error(w, "relay timeout", http.StatusGatewayTimeout)
+			return
+		}
 		for k, vals := range fResp.Headers {
 			if strings.EqualFold(k, "Content-Length") || strings.EqualFold(k, "Transfer-Encoding") {
 				continue
