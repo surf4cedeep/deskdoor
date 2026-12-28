@@ -25,7 +25,7 @@ import (
 // Constantes configuráveis em build time via -ldflags "-X ...".
 // A chave privada Ed25519 NUNCA entra no binário nem no repositório.
 var (
-	CurrentVersion = "0.1.2"
+	CurrentVersion = "0.1.3"
 	// URL ativa desde a v0.1.2: signed.json da release mais recente
 	// no GitHub. Cada release anexa o seu signed.json assinado;
 	// builds 0.1.0/0.1.1 não têm URL e atualizam manualmente.

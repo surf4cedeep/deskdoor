@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.3 - 2026-12-28
+
+- Typed runner: timeouts and errors now kill the whole process tree,
+  not just the direct child.
+- Relay: per-connection deadlines, real client IP handling, and
+  connection/message caps; a late success no longer masks an error.
+- Security hygiene: DLP redaction, allowlist and sudo hardening, and
+  tighter size/count caps across tools.
+- Allowlist: safe-command suggestions no longer propose dangerous
+  commands.
+- Funnel auth URL is validated before opening; removal docs added.
+- Installer: `windows` crate updated to 0.62.2.
+
 ## 0.1.2 - 2026-12-28
 
 - Updates: signed-manifest check active from this version. The core

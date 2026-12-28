@@ -1,6 +1,6 @@
 [package]
 name = "deskdoor-desktop"
-version = "0.1.2"
+version = "0.1.3"
 description = "DeskDoor — gateway local MCP com controle total do dono"
 authors = ["DeskDoor"]
 edition = "2021"

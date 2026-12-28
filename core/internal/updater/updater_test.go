@@ -178,8 +178,8 @@ func TestDefaultManifestURL(t *testing.T) {
 	if _, err := ValidateUpdateURL(DefaultManifestURL); err != nil {
 		t.Fatalf("DefaultManifestURL rejeitada pela validação: %v", err)
 	}
-	if CurrentVersion != "0.1.2" {
-		t.Fatalf("CurrentVersion = %q, esperado 0.1.2", CurrentVersion)
+	if CurrentVersion != "0.1.3" {
+		t.Fatalf("CurrentVersion = %q, esperado 0.1.3", CurrentVersion)
 	}
 	if _, err := ParsePublicKeyHex(DefaultPublicKeyHex); err != nil {
 		t.Fatalf("DefaultPublicKeyHex inválida: %v", err)
