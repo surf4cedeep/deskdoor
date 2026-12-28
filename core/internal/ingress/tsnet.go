@@ -284,7 +284,7 @@ func (t *TsnetIngress) Start(ctx context.Context) (net.Listener, string, error) 
 
 	if st != nil && st.CurrentTailnet != nil && !st.CurrentTailnet.MagicDNSEnabled {
 		_ = srv.Close()
-		msg := "MagicDNS está desativado na sua Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente."
+		msg := "MagicDNS está desativado na sua Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente"
 		t.setError("HTTPS_DISABLED", msg)
 		return nil, "", errors.New(msg)
 	}
@@ -295,7 +295,7 @@ func (t *TsnetIngress) Start(ctx context.Context) (net.Listener, string, error) 
 	}
 	if len(domains) == 0 {
 		_ = srv.Close()
-		msg := "HTTPS Certificates/MagicDNS não estão habilitados na sua Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente."
+		msg := "HTTPS Certificates/MagicDNS não estão habilitados na sua Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente"
 		t.setError("HTTPS_DISABLED", msg)
 		return nil, "", errors.New(msg)
 	}
@@ -927,7 +927,7 @@ func classifyFunnelErr(err error) (string, string) {
 	low := strings.ToLower(msg)
 	switch {
 	case strings.Contains(low, "https") && (strings.Contains(low, "enable") || strings.Contains(low, "magicdns")):
-		return "HTTPS_DISABLED", "MagicDNS ou HTTPS Certificates estão desativados na Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente."
+		return "HTTPS_DISABLED", "MagicDNS ou HTTPS Certificates estão desativados na Tailnet. Próximo passo: ative MagicDNS e HTTPS Certificates na aba DNS do console do Tailscale e tente novamente"
 	case strings.Contains(low, "funnel") && (strings.Contains(low, "not allowed") || strings.Contains(low, "acl") || strings.Contains(low, "nodeattr") || strings.Contains(low, "capability") || strings.Contains(low, "not enabled")):
 		return "FUNNEL_ACL_DENIED", "Funnel bloqueado na ACL da Tailnet para este nó. Próximo passo: habilite nodeAttrs funnel na ACL do Tailscale (Access Controls) e tente novamente."
 	case strings.Contains(low, "funnel"):

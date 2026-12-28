@@ -80,12 +80,10 @@ func (s *Server) handleFSPatch(ctx context.Context, sess *session.Session, entry
 	}
 	tool := ipc.ToolFSPatch
 	summary := fmt.Sprintf("fs_patch %d arquivo(s)", len(files))
-	// 1 aprovação p/ o lote inteiro (diff concatenado); authorize por arquivo respeita nível/fora.
-	for _, f := range files {
-		if !s.authorize(ctx, sess, entryID, tool, f.Path, "", "", summary, plan.Diff) {
-			return toolErr("patch negado pela política ou pelo dono")
-		}
-		break // aprovação única: demais arquivos já passaram no Evaluate deny acima; nível é da sessão
+	// 1 aprovação p/ o lote inteiro (diff concatenado), sobre o 1º arquivo:
+	// demais arquivos já passaram no Evaluate deny acima; nível é da sessão.
+	if !s.authorize(ctx, sess, entryID, tool, files[0].Path, "", "", summary, plan.Diff) {
+		return toolErr("patch negado pela política ou pelo dono")
 	}
 	// Arquivos fora do workspace em L1/L2: authorize acima só viu o 1º; checa os demais sem nova aprovação se já aprovou?
 	// Segurança: se qualquer outro exige aprovação, pede também (fail-closed).
