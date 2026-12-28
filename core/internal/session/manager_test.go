@@ -320,3 +320,24 @@ func TestExtendTTLZeroWithoutFlagDefaults30(t *testing.T) {
 		t.Fatalf("extend 0 sem flag: got=%v want=%v", s.ExpiresAt, want)
 	}
 }
+
+// DD-12: exec registrado depois do fim da sessão cancela na hora —
+// a corrida autorização→TrackExec não deixa processo órfão.
+func TestTrackExecAfterKillCancelsImmediately(t *testing.T) {
+	m := NewManager(Hooks{})
+	defer m.Close()
+	sess, err := m.Create(ipc.SessionCreatePayload{
+		Label: "dd12", WorkspaceRoot: t.TempDir(), FreedomLevel: ipc.FreedomGuarded, TTLMinutes: 5,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Kill(sess.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	cancelled := false
+	sess.TrackExec("late", func() { cancelled = true })
+	if !cancelled {
+		t.Fatal("TrackExec após Kill deveria cancelar imediatamente")
+	}
+}

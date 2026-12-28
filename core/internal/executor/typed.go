@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -231,12 +232,15 @@ type TypedExecResult struct {
 }
 
 type cappedBuf struct {
+	mu        sync.Mutex
 	buf       bytes.Buffer
 	limit     int
 	truncated bool
 }
 
 func (c *cappedBuf) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	rem := c.limit - c.buf.Len()
 	if rem <= 0 {
 		c.truncated = true
@@ -264,7 +268,16 @@ func runDirectBinary(ctx context.Context, cwd, bin string, args []string, timeou
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Dir = cwd
 	cmd.Env = CleanEnv()
-	configureTypedCmd(cmd)
+	// DD-12: grupo de processos (Unix) / Job Object (Windows) com
+	// Cancel matando a árvore inteira. WaitDelay curto é o teto de
+	// retorno quando um neto fora da árvore segura o pipe de saída:
+	// sem ele, cmd.Wait bloqueava muito além do timeout.
+	cmd.WaitDelay = 2 * time.Second
+	afterStart, cleanup, err := prepareTypedCmd(cmd)
+	if err != nil {
+		return TypedExecResult{}, err
+	}
+	defer cleanup()
 
 	outW := &cappedBuf{limit: maxTypedOutputBytes}
 	errW := &cappedBuf{limit: maxTypedOutputBytes}
@@ -272,7 +285,19 @@ func runDirectBinary(ctx context.Context, cwd, bin string, args []string, timeou
 	cmd.Stderr = errW
 
 	start := time.Now()
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return TypedExecResult{}, err
+	}
+	if err := afterStart(); err != nil {
+		// Ex.: falha ao atribuir/retomar no Job Object (Windows).
+		// Fail-closed: mata a árvore e espera, nunca deixa órfão.
+		_ = cmd.Cancel()
+		_ = cmd.Wait()
+		return TypedExecResult{}, err
+	}
+	err = cmd.Wait()
+	// Nada da árvore sobrevive ao retorno (neto daemonizado incluso).
+	cleanup()
 	dur := time.Since(start).Milliseconds()
 
 	res := TypedExecResult{
@@ -284,12 +309,23 @@ func runDirectBinary(ctx context.Context, cwd, bin string, args []string, timeou
 		TimedOut:   errors.Is(runCtx.Err(), context.DeadlineExceeded),
 	}
 	if err != nil {
+		if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil && !res.TimedOut {
+			// O processo terminou; só o pipe ficou aberto por um
+			// neto (já morto no cleanup). Vale o exit code real.
+			if cmd.ProcessState != nil {
+				res.ExitCode = cmd.ProcessState.ExitCode()
+			}
+			return res, nil
+		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			res.ExitCode = exitErr.ExitCode()
+			if ctx.Err() != nil {
+				res.ExitCode = -1
+			}
 			return res, nil
 		}
-		if res.TimedOut {
+		if res.TimedOut || ctx.Err() != nil {
 			res.ExitCode = -1
 			return res, nil
 		}

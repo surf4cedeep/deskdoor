@@ -220,7 +220,13 @@ func (s *Server) handleProcStart(ctx context.Context, sess *session.Session, ent
 	if err != nil {
 		return toolErr(err.Error())
 	}
+	if _, alive := s.sessions.GetByID(sess.ID); !alive {
+		// Sessão encerrou durante a autorização/Start (DD-12).
+		_, _ = s.procs.Stop(sess.ID, info.ID)
+		return toolErr("sessão encerrada durante o proc_start; processo morto")
+	}
 	// morte garantida: kill/TTL/STOP ALL/fechar chamam CancelAllExecs
+	// e o OnRemoved chama KillSessionProcs.
 	sess.TrackExec(entryID, func() { _, _ = s.procs.Stop(sess.ID, info.ID) })
 	s.notifySession(sess)
 	s.emitEntry(ipc.StreamEntryPayload{ID: entryID, SessionID: sess.ID, Kind: "tool", Status: "ok", Tool: &tool, Summary: fmt.Sprintf("%s (%s)", summary, info.ID), CWD: cwd, Command: args.Command})

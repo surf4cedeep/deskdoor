@@ -124,6 +124,11 @@ func (s *Server) Serve(ln net.Listener) error {
 // KillAllProcs mata todos os processos em background (STOP ALL / fechar app).
 func (s *Server) KillAllProcs() { s.procs.KillAll() }
 
+// KillSessionProcs mata os proc_start da sessão encerrada. Chamado no
+// OnRemoved (DD-12): não depende só do TrackExec, cuja corrida
+// Start→registro deixava janela para órfão.
+func (s *Server) KillSessionProcs(sessionID string) { s.procs.KillSession(sessionID) }
+
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.procs.KillAll()
 	return s.httpServer.Shutdown(ctx)

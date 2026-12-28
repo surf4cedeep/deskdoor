@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFSSearchFindsMatchesAndSkipsProtected(t *testing.T) {
@@ -38,7 +40,6 @@ func TestGitReadStatusLogAndRejectsFlagInjection(t *testing.T) {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		configureTypedCmd(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v (%s)", args, err, string(out))
 		}
@@ -116,7 +117,6 @@ func TestGitReadIgnoresHostileConfig(t *testing.T) {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		configureTypedCmd(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v (%s)", args, err, string(out))
 		}
@@ -148,5 +148,69 @@ func TestGitReadIgnoresHostileConfig(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("config hostil foi executada por git_read (marker existe, err=%v)", err)
+	}
+}
+
+// DD-12: timeout/cancel do runner tipado mata a árvore inteira e
+// retorna no teto — neto longevo não sobrevive órfão nem segura o
+// pipe de saída bloqueando o retorno além do timeout.
+func TestTypedRunnerKillsGrandchildTree(t *testing.T) {
+	for _, mode := range []string{"timeout", "cancel", "normal-exit"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			pidFile := filepath.Join(dir, "grandchild.pid")
+			bin, args := typedGrandchildCmd(pidFile, mode == "normal-exit")
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			timeout := 30 * time.Second
+			switch mode {
+			case "timeout":
+				timeout = 400 * time.Millisecond
+			case "cancel":
+				go func() {
+					// Cancela só depois que o neto existe.
+					for i := 0; i < 100; i++ {
+						if _, err := os.Stat(pidFile); err == nil {
+							break
+						}
+						time.Sleep(50 * time.Millisecond)
+					}
+					cancel()
+				}()
+			}
+
+			start := time.Now()
+			res, err := runDirectBinary(ctx, dir, bin, args, timeout)
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("runDirectBinary: %v", err)
+			}
+			if elapsed > 10*time.Second {
+				t.Fatalf("retorno estourou o teto: %v (res=%+v)", elapsed, res)
+			}
+			if mode == "timeout" && !res.TimedOut {
+				t.Fatalf("esperava timed_out, obteve %+v", res)
+			}
+			if mode == "normal-exit" && res.ExitCode != 0 {
+				t.Fatalf("saída normal com neto no pipe: exit=%d res=%+v", res.ExitCode, res)
+			}
+
+			raw, err := os.ReadFile(pidFile)
+			if err != nil {
+				t.Fatalf("neto não registrou PID: %v", err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err != nil || pid <= 0 {
+				t.Fatalf("PID do neto inválido %q: %v", raw, err)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for isProcessAlive(pid) && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+			}
+			if isProcessAlive(pid) {
+				t.Fatalf("neto %d sobreviveu ao %s do runner tipado", pid, mode)
+			}
+		})
 	}
 }
