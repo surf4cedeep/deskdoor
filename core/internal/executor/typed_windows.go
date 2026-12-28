@@ -39,11 +39,16 @@ func prepareTypedCmd(cmd *exec.Cmd) (afterStart func() error, cleanup func(), er
 	closeJob := func() { closeOnce.Do(func() { _ = windows.CloseHandle(job) }) }
 	cmd.Cancel = func() error {
 		// Terminate the whole tree now; closing the job in cleanup
-		// is the backstop (KILL_ON_JOB_CLOSE).
-		if err := windows.TerminateJobObject(job, 1); err != nil {
-			return err
+		// is the backstop (KILL_ON_JOB_CLOSE). Killing the direct PID
+		// is the second backstop: if assignment to the job failed, or
+		// Cancel raced ahead of it, TerminateJobObject hits an empty
+		// job and the suspended direct process would survive Wait
+		// forever.
+		jobErr := windows.TerminateJobObject(job, 1)
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
 		}
-		return nil
+		return jobErr
 	}
 	afterStart = func() error {
 		procH, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))

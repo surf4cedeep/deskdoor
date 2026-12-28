@@ -289,11 +289,24 @@ func runDirectBinary(ctx context.Context, cwd, bin string, args []string, timeou
 		return TypedExecResult{}, err
 	}
 	if err := afterStart(); err != nil {
-		// Ex.: falha ao atribuir/retomar no Job Object (Windows).
-		// Fail-closed: mata a árvore e espera, nunca deixa órfão.
+		// Ex.: falha ao atribuir/retomar no Job Object (Windows): o
+		// processo pode estar suspenso e fora da árvore, então o
+		// Cancel sozinho (TerminateJobObject vazio) não o alcança e
+		// o Wait penduraria para sempre, nem o timeout salvaria.
+		// Fail-closed: mata o PID direto, cancela a árvore e espera.
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
 		_ = cmd.Cancel()
 		_ = cmd.Wait()
 		return TypedExecResult{}, err
+	}
+	if runCtx.Err() != nil {
+		// Cancel/timeout venceu durante o afterStart (ex.: antes da
+		// atribuição ao Job Object): o Cancel do watcher pode ter
+		// batido numa árvore ainda vazia. Re-dispara agora que o
+		// processo está dentro dela.
+		_ = cmd.Cancel()
 	}
 	err = cmd.Wait()
 	// Nada da árvore sobrevive ao retorno (neto daemonizado incluso).

@@ -2,20 +2,9 @@
 
 package executor
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
-const typedKillTimeout = 400 * time.Millisecond
-
-// typedGrandchildCmd sobe um neto longevo (sleep 30) que herda o
-// stdout do pai. Com exitParent, o pai sai na hora e só o neto segura
-// o pipe; sem, o pai espera o neto (timeout/cancel têm que matar os dois).
-func typedGrandchildCmd(pidFile string, exitParent bool) (string, []string) {
-	script := fmt.Sprintf("sleep 30 & echo $! > %q; echo started", pidFile)
-	if !exitParent {
-		script += "; wait"
-	}
-	return "/bin/sh", []string{"-c", script}
-}
+// O pai/neto do teste de kill é o próprio binário de teste
+// (TestTypedHelperProcess), que sobe em milissegundos; 2s é folga
+// larga para o neto existir antes do corte, sem depender de shell.
+const typedKillTimeout = 2 * time.Second
