@@ -44,7 +44,7 @@ Atalho de pânico: `Ctrl+Alt+Shift+K` → **STOP ALL**.
 | Claude (web) | Testado |
 | Gemini (web) | Testado |
 | Grok (web) | Testado |
-| ChatGPT (web) | Não suportado |
+| ChatGPT (web) | Não testado ainda |
 
 Detalhes: [docs/connectors.md](docs/connectors.md).
 

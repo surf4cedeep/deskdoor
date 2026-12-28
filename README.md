@@ -44,7 +44,7 @@ Panic shortcut: `Ctrl+Alt+Shift+K` → **STOP ALL**.
 | Claude (web) | Tested |
 | Gemini (web) | Tested |
 | Grok (web) | Tested |
-| ChatGPT (web) | Unsupported |
+| ChatGPT (web) | Not tested yet |
 
 Details: [docs/connectors.md](docs/connectors.md).
 
