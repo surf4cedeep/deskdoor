@@ -1,0 +1,37 @@
+name: Feature request
+description: Propose a concrete change.
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change?
+    validations:
+      required: true
+  - type: dropdown
+    id: freedom
+    attributes:
+      label: Freedom / policy impact
+      options:
+        - None
+        - Touches L0–L3 policy
+        - New tool or shell surface
+        - Auth / ingress / tokens
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false

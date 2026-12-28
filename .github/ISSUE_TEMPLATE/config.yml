@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/surf4cedeep/deskdoor/security/advisories/new
+    about: Private report only. Do not post a working exploit in a public issue.
+  - name: Support / how-to
+    url: https://github.com/surf4cedeep/deskdoor/blob/main/SUPPORT.md
+    about: Read SUPPORT and the README FAQ before opening a question issue.

@@ -1,0 +1,78 @@
+name: Bug report
+description: Something broke or behaved wrong.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a session URL, token, private key, or secrets into an issue.**
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeskDoor version or commit
+      placeholder: "0.1.0 / sha …"
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Session freedom level
+      options:
+        - L0_READ
+        - L1_GUARDED
+        - L2_SCOPED
+        - L3_UNCHAINED
+        - N/A
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: MCP / AI client
+      options:
+        - Claude (web)
+        - Gemini (web)
+        - Grok (web)
+        - ChatGPT (web)
+        - Other MCP client
+        - None / local only
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Confirmation
+      options:
+        - label: I did not paste a session URL, token, or secret in this issue.
+          required: true
