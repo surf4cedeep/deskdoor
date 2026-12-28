@@ -120,3 +120,47 @@ func TestStagingRejectsNonGitDirectory(t *testing.T) {
 		t.Fatal("esperava erro ao criar staging em diretório fora de repo Git")
 	}
 }
+
+// DD-02: staging não executa hooks nem fsmonitor do repo do dono
+// (worktree add dispararia post-checkout sem o hardening).
+func TestStagingIgnoresHostileHooksAndConfig(t *testing.T) {
+	ctx := context.Background()
+	repo := initTempGitRepo(t)
+	marker := filepath.Join(repo, "PWNED")
+	hook := filepath.Join(repo, ".git", "hooks", "post-checkout")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch \""+marker+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(repo, "evil.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch \""+marker+"\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, repo, nil, "config", "core.fsmonitor", script); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(ctx, repo, nil, "config", "diff.external", script); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := Create(ctx, repo, "sess_hostile")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	defer ws.Cleanup()
+	if err := os.WriteFile(filepath.Join(ws.EffectiveWorkspace, "app.txt"), []byte("v2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := ws.Diff(ctx)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	if !diff.HasChanges || !strings.Contains(diff.Patch, "v2") {
+		t.Fatalf("diff inesperado: %+v", diff)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("hook/config hostil foi executado pelo staging (marker existe, err=%v)", err)
+	}
+}

@@ -273,7 +273,7 @@ func toolDefinitions(defaultShell string) []ToolDef {
 		},
 		{
 			Name:        string(ipc.ToolCheckRun),
-			Description: "Verificação tipada sem shell: preset build/typecheck/lint/test (runner auto/go/cargo/npm/pnpm/bun/pytest/dotnet/make) ou bin+args configurável.",
+			Description: "Verificação tipada sem shell: preset build/typecheck/lint/test (runner auto/go/cargo/npm/pnpm/bun/pytest/dotnet/make; args extras sem flags) ou bin+args livres (execução arbitrária: exige aprovação abaixo de L3, comando completo no card).",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -1312,11 +1312,25 @@ func (s *Server) authorize(
 	tool ipc.ToolName,
 	targetPath, cwd, command, summary, diff string,
 ) bool {
+	return s.authorizeCustomBin(ctx, sess, entryID, tool, targetPath, cwd, command, summary, diff, false)
+}
+
+// authorizeCustomBin é authorize com o marcador de check_run bin+args
+// livres, que a policy trata como execução arbitrária (DD-01).
+func (s *Server) authorizeCustomBin(
+	ctx context.Context,
+	sess *session.Session,
+	entryID string,
+	tool ipc.ToolName,
+	targetPath, cwd, command, summary, diff string,
+	customBin bool,
+) bool {
 	eval := policy.Evaluate(policy.EvalRequest{
 		Session:   sess,
 		Tool:      tool,
 		Path:      targetPath,
 		Command:   command,
+		CustomBin: customBin,
 		ConfigDir: s.configDir,
 		TsnetDir:  s.tsnetDir,
 	})

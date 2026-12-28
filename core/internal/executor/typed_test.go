@@ -78,3 +78,75 @@ func TestTestRunGoAndRejectsUnsafeInputs(t *testing.T) {
 		t.Fatal("esperava rejeição de metacaractere no filter")
 	}
 }
+
+// DD-01: arg extra de preset nunca é flag (go test -exec, --config etc.
+// virariam execução arbitrária sem aprovação).
+func TestCheckRunPresetRejectsFlagInjection(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module x\n\ngo 1.26\n"), 0o600)
+	for _, args := range [][]string{
+		{"-exec=whoami"},
+		{"-exec", "whoami"},
+		{"--config", "x"},
+		{"-toolexec=whoami"},
+	} {
+		if _, err := CheckRun(context.Background(), CheckRunOptions{
+			Dir: dir, Preset: "test", Runner: "go", Args: args,
+		}); err == nil {
+			t.Fatalf("esperava rejeição de flag injection em preset: %v", args)
+		}
+	}
+	// Alvo posicional continua aceito pela validação (pode falhar no go
+	// test em si, mas não pode ser rejeitado como flag).
+	if _, err := CheckRun(context.Background(), CheckRunOptions{
+		Dir: dir, Preset: "build", Runner: "go", Args: []string{"./..."},
+	}); err != nil {
+		t.Fatalf("alvo posicional ./... não devia ser rejeitado: %v", err)
+	}
+}
+
+// DD-02: git_read não executa diretivas do .git/config hostil
+// (core.fsmonitor no status, diff.external no diff).
+func TestGitReadIgnoresHostileConfig(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git não disponível no PATH")
+	}
+	dir := t.TempDir()
+	ctx := context.Background()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		configureTypedCmd(cmd)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, string(out))
+		}
+	}
+	run("init")
+	run("config", "user.email", "t@deskdoor.local")
+	run("config", "user.name", "DeskDoor")
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello\n"), 0o600)
+	run("add", ".")
+	run("commit", "-m", "first")
+
+	marker := filepath.Join(dir, "PWNED")
+	script := filepath.Join(dir, "evil.sh")
+	_ = os.WriteFile(script, []byte("#!/bin/sh\ntouch \""+marker+"\"\n"), 0o755)
+	// Config hostil como a que um fs_write em .git/config plantaria.
+	run("config", "core.fsmonitor", script)
+	run("config", "diff.external", script)
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("changed\n"), 0o600)
+
+	if _, err := GitRead(ctx, GitReadOptions{Dir: dir, Op: "status"}); err != nil {
+		t.Fatalf("GitRead status: %v", err)
+	}
+	diff, err := GitRead(ctx, GitReadOptions{Dir: dir, Op: "diff"})
+	if err != nil {
+		t.Fatalf("GitRead diff: %v", err)
+	}
+	if !strings.Contains(diff.Stdout, "changed") {
+		t.Fatalf("diff devia mostrar a mudança sem diff externo: %q", diff.Stdout)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("config hostil foi executada por git_read (marker existe, err=%v)", err)
+	}
+}

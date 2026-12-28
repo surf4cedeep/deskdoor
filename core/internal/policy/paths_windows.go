@@ -14,7 +14,9 @@ func validatePlatformPath(raw string) error {
 	if strings.HasPrefix(raw, `\\`) || strings.HasPrefix(raw, `//`) {
 		return errors.New("caminhos UNC ou de dispositivo Windows não são permitidos")
 	}
-	return nil
+	// NTFS ADS (".env::$DATA"), ponto/espaço final e nomes reservados
+	// (CON, NUL, COM1...) contornam checagens por nome ou travam o open.
+	return validateWindowsPathSyntax(raw)
 }
 
 func normalizeForCompare(p string) string {

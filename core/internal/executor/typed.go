@@ -328,6 +328,24 @@ func validateSafeRelToken(val string) error {
 	return nil
 }
 
+// gitHardeningArgs neutraliza diretivas executáveis do .git/config local
+// (fsmonitor, hooks, diff externo) em todo git invocado pelo DeskDoor:
+// git_read é automático até em L0, então config hostil não pode virar
+// execução (DD-02).
+func gitHardeningArgs() []string {
+	hooksPath := "/dev/null"
+	if runtime.GOOS == "windows" {
+		hooksPath = "NUL"
+	}
+	return []string{
+		"--no-pager",
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=" + hooksPath,
+		"-c", "diff.external=",
+		"-c", "core.pager=cat",
+	}
+}
+
 // GitRead executa operações Git estritamente somente-leitura sem invocar shell.
 func GitRead(ctx context.Context, opts GitReadOptions) (TypedExecResult, error) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -338,7 +356,7 @@ func GitRead(ctx context.Context, opts GitReadOptions) (TypedExecResult, error) 
 	case "status":
 		args = []string{"status", "--short", "--branch"}
 	case "diff":
-		args = []string{"diff", "--no-color"}
+		args = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv"}
 		if opts.Staged {
 			args = append(args, "--cached")
 		}
@@ -362,7 +380,7 @@ func GitRead(ctx context.Context, opts GitReadOptions) (TypedExecResult, error) 
 	default:
 		return TypedExecResult{}, fmt.Errorf("operação git_read inválida %q (use: status, diff, log, branch)", opts.Op)
 	}
-	return runDirectBinary(ctx, opts.Dir, "git", args, 20*time.Second)
+	return runDirectBinary(ctx, opts.Dir, "git", append(gitHardeningArgs(), args...), 20*time.Second)
 }
 
 type TestRunOptions struct {
@@ -572,8 +590,11 @@ func CheckRun(ctx context.Context, opts CheckRunOptions) (TypedExecResult, error
 	}
 	if len(opts.Args) > 0 {
 		for _, a := range opts.Args {
-			if len(a) > 512 || strings.ContainsAny(a, "\n\r\x00;|&><`$(){}") || strings.HasPrefix(a, "-") && runner == "make" {
-				return TypedExecResult{}, errors.New("arg extra inválido em check_run")
+			// Preset é ação tipada: arg extra é alvo/caminho, nunca flag.
+			// Flag livre aqui vira execução arbitrária (ex.: go test
+			// -exec, cargo --config, npm --prefix) sem aprovação (DD-01).
+			if len(a) > 512 || strings.ContainsAny(a, "\n\r\x00;|&><`$(){}") || strings.HasPrefix(a, "-") {
+				return TypedExecResult{}, errors.New("arg extra inválido em check_run preset (flags não são permitidas; use bin+args com aprovação)")
 			}
 		}
 		args = append(args, opts.Args...)

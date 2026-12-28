@@ -1,7 +1,6 @@
 package staging
 
 import (
-	"sort"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -11,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,8 +50,27 @@ type ApplyResult struct {
 	Deletions    int    `json:"deletions"`
 }
 
+// gitHardeningArgs neutraliza diretivas executáveis do .git/config
+// (fsmonitor, hooks como post-checkout, diff externo) em todo git do
+// staging: o repo do dono pode conter config hostil e nenhuma operação
+// daqui pode executá-la (DD-02).
+func gitHardeningArgs() []string {
+	hooksPath := "/dev/null"
+	if runtime.GOOS == "windows" {
+		hooksPath = "NUL"
+	}
+	return []string{
+		"--no-pager",
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=" + hooksPath,
+		"-c", "diff.external=",
+		"-c", "core.pager=cat",
+	}
+}
+
 func runGit(ctx context.Context, dir string, stdin []byte, args ...string) (string, error) {
-	fullArgs := append([]string{"-C", dir}, args...)
+	fullArgs := append(gitHardeningArgs(), "-C", dir)
+	fullArgs = append(fullArgs, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	cmd.Env = cleanGitEnv()
 	configureCmd(cmd)
@@ -156,7 +176,7 @@ func (w *Workspace) Diff(ctx context.Context) (DiffResult, error) {
 		return DiffResult{}, err
 	}
 
-	patch, err := runGit(opCtx, w.StageRepoDir, nil, "diff", "--binary", "HEAD")
+	patch, err := runGit(opCtx, w.StageRepoDir, nil, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")
 	if err != nil {
 		return DiffResult{}, err
 	}

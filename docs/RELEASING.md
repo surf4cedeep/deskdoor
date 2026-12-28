@@ -24,9 +24,10 @@ Updates are still **fail-closed** today: `DefaultManifestURL` in
 update check can succeed until a release sets the real HTTPS URL of
 the signed manifest (for example
 `https://SEU-DOMINIO/deskdoor/signed.json` — replace with the real
-host before shipping). The
-`DESKDOOR_UPDATE_MANIFEST_URL` / `DESKDOOR_UPDATE_PUBKEY_HEX`
-environment overrides exist for testing only.
+host before shipping). There are no environment overrides for the
+manifest URL or verification key: builds only trust the embedded
+defaults, so a stray `DESKDOOR_UPDATE_*` variable cannot redirect
+updates to a self-signed manifest.
 
 Per release:
 

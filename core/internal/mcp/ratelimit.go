@@ -63,6 +63,44 @@ func (rl *rateLimiter) allow(token string, now time.Time) bool {
 	return rl.allowKey("tok:"+token, maxPostsPerMinute, now)
 }
 
+// allowBatchExtra debita os itens extras de um batch JSON-RPC (o primeiro
+// item já foi debitado como o POST) dos buckets de token e IP, de forma
+// atômica: ou debita os dois, ou nenhum. Sem isso um batch contava como
+// 1 POST e furava o limite por requisição (DD-06).
+func (rl *rateLimiter) allowBatchExtra(token, ip string, extra int, now time.Time) bool {
+	if extra <= 0 {
+		return true
+	}
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	keys := []struct {
+		key   string
+		limit int
+	}{
+		{"tok:" + token, maxPostsPerMinute},
+		{"ip:" + ip, maxPostsPerIPPerMinute},
+	}
+	for _, k := range keys {
+		w, ok := rl.window[k.key]
+		count := 0
+		if ok && now.Sub(w.start) < time.Minute {
+			count = w.count
+		}
+		if count+extra > k.limit {
+			return false
+		}
+	}
+	for _, k := range keys {
+		w, ok := rl.window[k.key]
+		if !ok || now.Sub(w.start) >= time.Minute {
+			rl.window[k.key] = &rateWindow{start: now, count: extra}
+		} else {
+			w.count += extra
+		}
+	}
+	return true
+}
+
 func (rl *rateLimiter) allowIP(ip string, now time.Time) bool {
 	return rl.allowKey("ip:"+ip, maxPostsPerIPPerMinute, now)
 }

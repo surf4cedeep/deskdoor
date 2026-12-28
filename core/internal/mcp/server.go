@@ -24,6 +24,10 @@ import (
 const (
 	mcpProtocolVersion = "2025-03-26"
 	maxRPCBodyBytes    = 4 * 1024 * 1024
+	// Teto de itens por batch JSON-RPC: sem teto, um POST de 4 MiB
+	// executava dezenas de milhares de RPCs contando como 1 no rate
+	// limit (DD-06). Itens extras também debitam do rate limit.
+	maxBatchItems = 20
 )
 
 var supportedProtocolVersions = map[string]bool{
@@ -219,7 +223,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if sess.MarkConnected(r.RemoteAddr, r.UserAgent()) {
 			s.notifySession(sess)
 		}
-		s.handleJSONRPC(w, r, sess)
+		s.handleJSONRPC(w, r, sess, token)
 	default:
 		w.Header().Set("Allow", "POST, DELETE, OPTIONS, HEAD")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -276,7 +280,7 @@ func wantsSSEOnly(acceptHeader string) bool {
 		!strings.Contains(low, "*/*")
 }
 
-func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *session.Session, token string) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxRPCBodyBytes+1))
 	if err != nil || len(body) > maxRPCBodyBytes {
 		writeRPC(w, r, nil, nil, &rpcError{Code: -32700, Message: "payload inválido ou acima do limite"})
@@ -294,6 +298,15 @@ func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *ses
 		var batch []rpcRequest
 		if err := json.Unmarshal(trimmed, &batch); err != nil || len(batch) == 0 {
 			writeRPC(w, r, nil, nil, &rpcError{Code: -32600, Message: "JSON-RPC 2.0 batch inválido"})
+			return
+		}
+		if len(batch) > maxBatchItems {
+			writeRPC(w, r, nil, nil, &rpcError{Code: -32600, Message: fmt.Sprintf("batch JSON-RPC acima do limite de %d itens", maxBatchItems)})
+			return
+		}
+		if !s.rate.allowBatchExtra(token, clientIP(r), len(batch)-1, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			writeRPC(w, r, nil, nil, &rpcError{Code: -32000, Message: "rate limit: too many requests"})
 			return
 		}
 		responses := make([]rpcResponse, 0, len(batch))

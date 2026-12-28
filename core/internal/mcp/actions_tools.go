@@ -273,6 +273,29 @@ func (s *Server) handleProcStop(ctx context.Context, sess *session.Session, entr
 	return toolJSON(info)
 }
 
+// checkRunCommandLine renders the full command for the approval card and
+// stream summary, quoting args that contain whitespace so the owner sees
+// exactly what will run (DD-01).
+func checkRunCommandLine(preset, runner, bin string, args []string) string {
+	parts := []string{}
+	if strings.TrimSpace(bin) != "" {
+		parts = append(parts, strings.TrimSpace(bin))
+	} else {
+		parts = append(parts, preset)
+		if strings.TrimSpace(runner) != "" {
+			parts = append(parts, "("+strings.TrimSpace(runner)+")")
+		}
+	}
+	for _, a := range args {
+		if a == "" || strings.ContainsAny(a, " \t\"'") {
+			parts = append(parts, fmt.Sprintf("%q", a))
+		} else {
+			parts = append(parts, a)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 func (s *Server) handleCheckRun(ctx context.Context, sess *session.Session, entryID string, rawArgs json.RawMessage) ToolCallResult {
 	var args struct {
 		Preset     string   `json:"preset"`
@@ -290,8 +313,12 @@ func (s *Server) handleCheckRun(ctx context.Context, sess *session.Session, entr
 		return toolErr(err.Error())
 	}
 	tool := ipc.ToolCheckRun
-	summary := fmt.Sprintf("check_run %s %s %s", args.Preset, args.Runner, args.Bin)
-	if !s.authorize(ctx, sess, entryID, tool, cwd, cwd, "", summary, "") {
+	// O card de aprovação e o stream mostram o comando completo, com
+	// todos os args — aprovar bin+args sem vê-los era o furo do DD-01.
+	command := checkRunCommandLine(args.Preset, args.Runner, args.Bin, args.Args)
+	summary := "check_run " + command
+	customBin := strings.TrimSpace(args.Bin) != ""
+	if !s.authorizeCustomBin(ctx, sess, entryID, tool, cwd, cwd, command, summary, "", customBin) {
 		return toolErr("check_run negado pela política ou pelo dono")
 	}
 	s.emitEntry(ipc.StreamEntryPayload{ID: entryID, SessionID: sess.ID, Kind: "tool", Status: "running", Tool: &tool, Summary: summary, CWD: cwd})

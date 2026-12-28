@@ -49,6 +49,65 @@ func ResolvePath(workspaceRoot, rawPath string) (string, error) {
 	}
 }
 
+// HasGitPathComponent reports whether any component of canonicalPath is
+// ".git" (directory or staging worktree pointer file), case-insensitively.
+// Writing there can plant executable git config (core.fsmonitor,
+// diff.external, hooks) that a later automatic git_read would run, so
+// policy denies such writes below L3-unlocked (DD-02).
+func HasGitPathComponent(canonicalPath string) bool {
+	for _, part := range strings.FieldsFunc(canonicalPath, func(r rune) bool {
+		return r == '/' || r == '\\'
+	}) {
+		if strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	return false
+}
+
+var win32ReservedNames = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+}
+
+// validateWindowsPathSyntax rejects NTFS alternate-data-stream suffixes
+// ("file::$DATA" / "file:stream"), trailing dot/space components and
+// reserved Win32 device names (DD-08). Pure function of the raw path so it
+// is testable on any OS; only wired into ResolvePath on Windows, where a
+// drive prefix ("C:\...") is the one legal colon.
+func validateWindowsPathSyntax(raw string) error {
+	rest := raw
+	// Strip a drive prefix "X:" — the only legal colon in a Windows path.
+	if len(rest) >= 2 && rest[1] == ':' &&
+		((rest[0] >= 'A' && rest[0] <= 'Z') || (rest[0] >= 'a' && rest[0] <= 'z')) {
+		rest = rest[2:]
+	}
+	for _, part := range strings.FieldsFunc(rest, func(r rune) bool {
+		return r == '/' || r == '\\'
+	}) {
+		if part == "." || part == ".." {
+			continue
+		}
+		if strings.Contains(part, ":") {
+			return errors.New("fluxo de dados alternativo NTFS (':') não é permitido em caminhos")
+		}
+		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+			return errors.New("componente de caminho terminado em '.' ou espaço não é permitido no Windows")
+		}
+		stem := part
+		if i := strings.IndexByte(stem, '.'); i >= 0 {
+			stem = stem[:i]
+		}
+		if win32ReservedNames[strings.ToUpper(stem)] {
+			return errors.New("nome reservado do Windows não é permitido em caminhos: " + part)
+		}
+	}
+	return nil
+}
+
 // IsWithin verifica se target está dentro de root (ambos já canonicalizados).
 func IsWithin(root, target string) bool {
 	r := normalizeForCompare(filepath.Clean(root))
@@ -114,7 +173,15 @@ func IsProtectedWithConfig(canonicalPath, configDir, tsnetDir string) bool {
 		return true
 	}
 
+	// Normalize away an NTFS ADS suffix / trailing dot-space so that
+	// ".env::$DATA" or ".env." cannot dodge the name check (DD-08).
+	// ResolvePath already rejects these on Windows; this is defense in
+	// depth for paths built by other callers.
 	base := strings.ToLower(filepath.Base(canonicalPath))
+	if i := strings.IndexByte(base, ':'); i >= 0 {
+		base = base[:i]
+	}
+	base = strings.TrimRight(base, ". ")
 	if base == ".env" || strings.HasPrefix(base, ".env.") ||
 		strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") ||
 		base == "id_rsa" || base == "id_ed25519" || base == ".npmrc" || base == ".netrc" {

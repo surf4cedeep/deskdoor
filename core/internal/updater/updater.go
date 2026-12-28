@@ -25,7 +25,7 @@ import (
 // Constantes configuráveis em build time via -ldflags "-X ...".
 // A chave privada Ed25519 NUNCA entra no binário nem no repositório.
 var (
-	CurrentVersion      = "0.1.0"
+	CurrentVersion = "0.1.0"
 	// Placeholder: definir a URL HTTPS do manifesto assinado antes do
 	// release (ex.: "https://SEU-DOMINIO/deskdoor/signed.json").
 	// Vazia = updates inativos (fail-closed), mesmo com a chave abaixo.
@@ -212,17 +212,16 @@ func Check(ctx context.Context, cfg Config) (CheckResult, error) {
 	if curVer == "" {
 		curVer = CurrentVersion
 	}
+	// Sem overrides por variável de ambiente: DESKDOOR_UPDATE_* no
+	// ambiente do processo permitia apontar o manifesto e a chave de
+	// verificação para um par auto-assinado, com endosso falso na UI
+	// (DD-04). URL e chave vêm só de Config (testes) ou dos defaults
+	// embutidos no build.
 	manifestURL := strings.TrimSpace(cfg.ManifestURL)
-	if manifestURL == "" {
-		manifestURL = strings.TrimSpace(os.Getenv("DESKDOOR_UPDATE_MANIFEST_URL"))
-	}
 	if manifestURL == "" {
 		manifestURL = DefaultManifestURL
 	}
 	pubHex := strings.TrimSpace(cfg.PublicKeyHex)
-	if pubHex == "" {
-		pubHex = strings.TrimSpace(os.Getenv("DESKDOOR_UPDATE_PUBKEY_HEX"))
-	}
 	if pubHex == "" {
 		pubHex = DefaultPublicKeyHex
 	}

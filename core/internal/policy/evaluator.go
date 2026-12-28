@@ -21,6 +21,7 @@ type EvalRequest struct {
 	Tool      ipc.ToolName
 	Path      string // já canonicalizado (ou cwd para shell_exec)
 	Command   string // apenas para shell_exec
+	CustomBin bool   // check_run com bin+args livres (execução arbitrária, régua do shell)
 	ConfigDir string // diretório inteiro de config do DeskDoor (sempre protegido)
 	TsnetDir  string
 }
@@ -84,6 +85,17 @@ func Evaluate(req EvalRequest) EvalResult {
 		if freedomLevel == ipc.FreedomRead {
 			return EvalResult{Action: ActionDeny, Reason: "L0_READ bloqueia qualquer escrita", OutsideWorkspace: outside}
 		}
+		// Escrever em .git (config/hooks/ponteiro de worktree) planta
+		// execução que um git_read automático dispararia depois (DD-02).
+		// Só L3 com protected_paths destravado pode.
+		if HasGitPathComponent(req.Path) &&
+			!(freedomLevel == ipc.FreedomUnchained && !protectedLocked) {
+			return EvalResult{
+				Action:           ActionDeny,
+				Reason:           "escrita dentro de .git é bloqueada abaixo de L3 destravado",
+				OutsideWorkspace: outside,
+			}
+		}
 		if forceApprovalRemote {
 			return EvalResult{
 				Action:           ActionApprove,
@@ -106,6 +118,17 @@ func Evaluate(req EvalRequest) EvalResult {
 	case ipc.ToolTestRun, ipc.ToolCheckRun:
 		if freedomLevel == ipc.FreedomRead {
 			return EvalResult{Action: ActionDeny, Reason: "test_run é bloqueado em L0_READ", OutsideWorkspace: outside}
+		}
+		// check_run com bin+args livres é execução arbitrária same-user,
+		// igual a shell_exec: cwd dentro do workspace não contém os
+		// efeitos. Abaixo de L3 exige aprovação sempre (DD-01); preset
+		// tipado segue a matriz normal abaixo.
+		if req.CustomBin && freedomLevel != ipc.FreedomUnchained {
+			return EvalResult{
+				Action:           ActionApprove,
+				Reason:           "check_run com bin+args livres requer aprovação abaixo de L3 (execução arbitrária)",
+				OutsideWorkspace: outside,
+			}
 		}
 		if forceApprovalRemote {
 			return EvalResult{

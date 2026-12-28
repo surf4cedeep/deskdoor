@@ -116,3 +116,40 @@ func TestSignedManifestCheckDownloadTamperAndApproval(t *testing.T) {
 		t.Fatalf("não deveria reportar update disponível na mesma versão: err=%v chk=%+v", err, chkSame)
 	}
 }
+
+// DD-04: variáveis DESKDOOR_UPDATE_* no ambiente são ignoradas — com
+// Config vazia, o check segue fail-closed nos defaults embutidos, mesmo
+// com env apontando para manifesto/chave do atacante.
+func TestCheckIgnoresEnvOverrides(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hit := false
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = true
+		env, _ := SignEnvelope(Manifest{Version: "9.9.9"}, priv)
+		_ = json.NewEncoder(w).Encode(env)
+	}))
+	defer ts.Close()
+
+	t.Setenv("DESKDOOR_UPDATE_MANIFEST_URL", ts.URL+"/manifest.json")
+	t.Setenv("DESKDOOR_UPDATE_PUBKEY_HEX", hex.EncodeToString(pub))
+
+	// DefaultManifestURL é vazio (placeholder): fail-closed, sem fetch.
+	if _, err := Check(context.Background(), Config{}); err == nil {
+		t.Fatal("Check com env de atacante devia falhar fechado nos defaults")
+	}
+	if hit {
+		t.Fatal("manifesto do env foi consultado: override de ambiente ainda ativo")
+	}
+
+	// Config explícita (testes) continua funcionando.
+	chk, err := Check(context.Background(), Config{
+		ManifestURL:  ts.URL + "/manifest.json",
+		PublicKeyHex: hex.EncodeToString(pub),
+	})
+	if err != nil || !chk.SignatureVerified || chk.LatestVersion != "9.9.9" {
+		t.Fatalf("Check com Config explícita falhou: chk=%+v err=%v", chk, err)
+	}
+}

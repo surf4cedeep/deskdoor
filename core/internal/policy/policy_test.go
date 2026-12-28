@@ -409,3 +409,146 @@ func TestTypedToolsPolicyMatrix(t *testing.T) {
 		})
 	}
 }
+
+// DD-01: check_run com bin+args livres é execução arbitrária — abaixo de
+// L3 exige aprovação mesmo com cwd dentro do workspace; preset tipado
+// segue automático em L2.
+func TestCheckRunCustomBinRequiresApprovalBelowL3(t *testing.T) {
+	workspace := filepath.Join(t.TempDir(), "proj")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	canonWS, err := ResolvePath(workspace, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name      string
+		level     ipc.FreedomLevel
+		customBin bool
+		want      Action
+	}{
+		{"L0 custom bin deny", ipc.FreedomRead, true, ActionDeny},
+		{"L1 custom bin approve", ipc.FreedomGuarded, true, ActionApprove},
+		{"L2 custom bin approve inside", ipc.FreedomScoped, true, ActionApprove},
+		{"L3 custom bin allow", ipc.FreedomUnchained, true, ActionAllow},
+		{"L2 preset allow inside", ipc.FreedomScoped, false, ActionAllow},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestSession(t, workspace, tc.level, true)
+			got := Evaluate(EvalRequest{
+				Session: s, Tool: ipc.ToolCheckRun, Path: canonWS,
+				Command: "bash -c id", CustomBin: tc.customBin,
+			})
+			if got.Action != tc.want {
+				t.Fatalf("got %v, want %v (reason=%q)", got.Action, tc.want, got.Reason)
+			}
+		})
+	}
+}
+
+// DD-02: escrita em qualquer componente .git é negada abaixo de
+// L3-destravado (config/hooks/ponteiro de worktree plantam execução).
+func TestGitDirWriteDeniedBelowL3Unlocked(t *testing.T) {
+	workspace := filepath.Join(t.TempDir(), "proj")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{
+		filepath.Join(workspace, ".git", "config"),
+		filepath.Join(workspace, ".git", "hooks", "post-checkout"),
+		filepath.Join(workspace, "sub", ".GIT", "config"),
+		filepath.Join(workspace, ".git"), // ponteiro de worktree (arquivo)
+	}
+	cases := []struct {
+		name   string
+		level  ipc.FreedomLevel
+		locked bool
+		want   Action
+	}{
+		{"L1 deny", ipc.FreedomGuarded, true, ActionDeny},
+		{"L2 deny", ipc.FreedomScoped, true, ActionDeny},
+		{"L2 unlocked still deny", ipc.FreedomScoped, false, ActionDeny},
+		{"L3 locked deny", ipc.FreedomUnchained, true, ActionDeny},
+		{"L3 unlocked allow", ipc.FreedomUnchained, false, ActionAllow},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestSession(t, workspace, tc.level, tc.locked)
+			for _, target := range targets {
+				canon, err := ResolvePath(s.WorkspaceRoot, target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, tool := range []ipc.ToolName{ipc.ToolFSWrite, ipc.ToolFSPatch, ipc.ToolFSManage} {
+					got := Evaluate(EvalRequest{Session: s, Tool: tool, Path: canon})
+					if got.Action != tc.want {
+						t.Fatalf("%s %s: got %v, want %v (reason=%q)", tool, target, got.Action, tc.want, got.Reason)
+					}
+				}
+			}
+			// Escrita normal no workspace não é afetada.
+			normal, err := ResolvePath(s.WorkspaceRoot, filepath.Join(workspace, "main.go"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.level == ipc.FreedomScoped {
+				if got := Evaluate(EvalRequest{Session: s, Tool: ipc.ToolFSWrite, Path: normal}); got.Action != ActionAllow {
+					t.Fatalf("escrita normal em L2 devia ser Allow, got %v (%q)", got.Action, got.Reason)
+				}
+			}
+		})
+	}
+	if !HasGitPathComponent(`C:\proj\.git\config`) || HasGitPathComponent("/proj/.github/workflows/ci.yml") {
+		t.Fatal("HasGitPathComponent falhou em caso básico")
+	}
+}
+
+// DD-08: sintaxe Windows — ADS, ponto/espaço final e nomes reservados são
+// rejeitados; drive prefix é o único ':' legal. Roda em qualquer OS
+// porque a função é pura; no Windows ela é ligada no ResolvePath.
+func TestWindowsPathSyntaxRejectsADSAndReserved(t *testing.T) {
+	bad := []string{
+		`.env::$DATA`,
+		`id_rsa::$DATA`,
+		`pasta::$DATA\arquivo.txt`,
+		`C:\proj\.env::$DATA`,
+		`arquivo.txt:stream`,
+		"CON", "con.txt", `pasta\NUL`, "aux.go", "COM1", "lpt9.txt", "PRN",
+		"arquivo.", `pasta \arquivo.txt`, "nome ",
+	}
+	for _, p := range bad {
+		if err := validateWindowsPathSyntax(p); err == nil {
+			t.Fatalf("esperava rejeição de %q", p)
+		}
+	}
+	good := []string{
+		`C:\Users\B\projeto\main.go`,
+		`D:/projeto/.env.example`,
+		`pasta\console.txt`,
+		"com10.txt",
+		`..\fora\arquivo.txt`,
+		".github/workflows/ci.yml",
+	}
+	for _, p := range good {
+		if err := validateWindowsPathSyntax(p); err != nil {
+			t.Fatalf("não devia rejeitar %q: %v", p, err)
+		}
+	}
+	// Defesa em profundidade: IsProtected enxerga através do sufixo ADS.
+	ws := filepath.Join(t.TempDir(), "proj")
+	for _, name := range []string{".env::$DATA", "id_rsa::$DATA", ".env.", "private.key "} {
+		if !IsProtected(filepath.Join(ws, name), "") {
+			t.Fatalf("IsProtected devia bloquear %q", name)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if _, err := ResolvePath(ws, `.env::$DATA`); err == nil {
+			t.Fatal("ResolvePath no Windows devia rejeitar ADS")
+		}
+		if _, err := ResolvePath(ws, "CON"); err == nil {
+			t.Fatal("ResolvePath no Windows devia rejeitar nome reservado")
+		}
+	}
+}

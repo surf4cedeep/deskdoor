@@ -32,9 +32,17 @@ to the machine, because at L3 it is one.
   owner-approved allowlist). L2 automatic file work inside the
   workspace, but `shell_exec`/`proc_start` always need approval
   unless they match the safe allowlist — a shell's working directory
-  does not contain its effects. L3 is full shell, same user, like
-  your own SSH; protected paths only hold while locked, and paths
-  named inside a shell command are not parsed by policy.
+  does not contain its effects. The same rule covers `check_run`
+  with a free `bin`+`args` (arbitrary execution; the full command is
+  shown on the approval card); typed presets/`test_run` run
+  automatically in L2 and therefore execute workspace code (tests,
+  build scripts) without a click — that is the L2 tradeoff, and
+  preset extra args cannot be flags. Writes inside `.git` are denied
+  below L3-unlocked, and every git DeskDoor invokes runs with
+  executable config neutralized (fsmonitor, hooks, external diff).
+  L3 is full shell, same user, like your own SSH; protected paths
+  only hold while locked, and paths named inside a shell command are
+  not parsed by policy.
 - **Child environment:** spawned processes get a cleaned environment
   (operational allowlist); owner tokens in the app environment are
   not inherited.
@@ -48,8 +56,9 @@ to the machine, because at L3 it is one.
   paste a session URL into an untrusted page.
 - **Updates:** the maintainer Ed25519 public key is embedded in the
   core; signed-manifest updates stay fail-closed until the manifest
-  is hosted at a real HTTPS URL (still a placeholder). The Windows Setup is
-  not Authenticode-signed yet; SmartScreen will warn.
+  is hosted at a real HTTPS URL (still a placeholder). Environment
+  variables cannot override the manifest URL or the verification key.
+  The Windows Setup is not Authenticode-signed yet; SmartScreen will warn.
 
 Found a hole? Open a private security advisory on GitHub, or an issue
 without exploit details if advisories are off. Please do not post a
