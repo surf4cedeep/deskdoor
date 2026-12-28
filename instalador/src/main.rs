@@ -149,7 +149,7 @@ fn registro_gravar(pasta: &Path, total_bytes: u64) -> Result<(), String> {
         RegCreateKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(sub.as_ptr()),
-            0,
+            None,
             PCWSTR::null(),
             REG_OPTION_NON_VOLATILE,
             KEY_WRITE,
@@ -164,7 +164,7 @@ fn registro_gravar(pasta: &Path, total_bytes: u64) -> Result<(), String> {
             let n = wide(nome);
             let v = wide(valor);
             let bytes = std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * 2);
-            RegSetValueExW(chave, PCWSTR(n.as_ptr()), 0, REG_SZ, Some(bytes))
+            RegSetValueExW(chave, PCWSTR(n.as_ptr()), None, REG_SZ, Some(bytes))
                 .ok()
                 .map_err(|e| format!("registro {nome}: {e}"))
         };
@@ -187,7 +187,7 @@ fn registro_gravar(pasta: &Path, total_bytes: u64) -> Result<(), String> {
         RegSetValueExW(
             chave,
             PCWSTR(n.as_ptr()),
-            0,
+            None,
             REG_DWORD,
             Some(&tamanho_kb.to_le_bytes()),
         )
@@ -196,9 +196,9 @@ fn registro_gravar(pasta: &Path, total_bytes: u64) -> Result<(), String> {
 
         let um: u32 = 1;
         let n = wide("NoModify");
-        let _ = RegSetValueExW(chave, PCWSTR(n.as_ptr()), 0, REG_DWORD, Some(&um.to_le_bytes()));
+        let _ = RegSetValueExW(chave, PCWSTR(n.as_ptr()), None, REG_DWORD, Some(&um.to_le_bytes()));
         let n = wide("NoRepair");
-        let _ = RegSetValueExW(chave, PCWSTR(n.as_ptr()), 0, REG_DWORD, Some(&um.to_le_bytes()));
+        let _ = RegSetValueExW(chave, PCWSTR(n.as_ptr()), None, REG_DWORD, Some(&um.to_le_bytes()));
         let _ = RegCloseKey(chave);
     }
     Ok(())
@@ -212,7 +212,7 @@ fn registro_ler_install_location() -> Option<PathBuf> {
     unsafe {
         let mut chave = HKEY::default();
         let sub = wide(CHAVE_REGISTRO);
-        if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), 0, KEY_READ, &mut chave)
+        if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), None, KEY_READ, &mut chave)
             != windows::Win32::Foundation::ERROR_SUCCESS
         {
             return None;
