@@ -227,6 +227,24 @@ func Evaluate(req EvalRequest) EvalResult {
 	return EvalResult{Action: ActionDeny, Reason: fmt.Sprintf("tool desconhecida: %s", req.Tool)}
 }
 
+// subcommandTools são executáveis em que "exe *" libera demais num
+// clique (git push/config, docker run, npm run...). Para eles a
+// sugestão só existe com subcomando conhecido e de baixo risco, e
+// sempre presa a ele: "git status *", nunca "git *" (DD-13).
+var subcommandTools = map[string]map[string]bool{
+	"git":     {"status": true, "diff": true, "log": true, "branch": true, "show": true},
+	"docker":  {"ps": true, "images": true, "logs": true, "inspect": true},
+	"kubectl": {"get": true, "describe": true, "logs": true},
+	"npm":     {"test": true},
+	"pnpm":    {"test": true},
+	"yarn":    {"test": true},
+	"bun":     {"test": true},
+	"go":      {"test": true, "vet": true, "build": true, "list": true},
+	"cargo":   {"test": true, "check": true, "build": true, "clippy": true},
+	// make: qualquer alvo é código arbitrário; sem sugestão.
+	"make": {},
+}
+
 func suggestCommandPattern(cmd string) string {
 	if !session.IsSafeSimpleCommandForAllowlist(cmd) {
 		return ""
@@ -234,6 +252,21 @@ func suggestCommandPattern(cmd string) string {
 	fields := strings.Fields(cmd)
 	if len(fields) == 0 {
 		return ""
+	}
+	exe := strings.ToLower(fields[0])
+	exe = strings.TrimSuffix(strings.TrimSuffix(exe, ".exe"), ".cmd")
+	if subs, isMulti := subcommandTools[exe]; isMulti {
+		if len(fields) < 2 || !subs[strings.ToLower(fields[1])] {
+			return ""
+		}
+		candidate := fields[0] + " " + fields[1]
+		if len(fields) > 2 {
+			candidate += " *"
+		}
+		if !session.IsSafeAllowPattern(candidate) {
+			return ""
+		}
+		return candidate
 	}
 	candidate := fields[0]
 	if len(fields) > 1 {

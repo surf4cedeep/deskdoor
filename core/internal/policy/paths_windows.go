@@ -33,6 +33,8 @@ func platformProtectedPaths() []string {
 			filepath.Join(appData, "Bitwarden"),
 			filepath.Join(appData, "GitHub CLI"),
 			filepath.Join(appData, "gcloud"),
+			filepath.Join(appData, "Mozilla", "Firefox"),
+			filepath.Join(appData, "Opera Software"),
 		)
 	}
 	if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
@@ -42,6 +44,9 @@ func platformProtectedPaths() []string {
 			filepath.Join(localAppData, "1Password"),
 			filepath.Join(localAppData, "Bitwarden"),
 			filepath.Join(localAppData, "npm-cache"),
+			filepath.Join(localAppData, "BraveSoftware"),
+			filepath.Join(localAppData, "Vivaldi"),
+			filepath.Join(localAppData, "Mozilla", "Firefox"),
 		)
 	}
 	return paths

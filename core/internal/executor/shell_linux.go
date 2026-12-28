@@ -44,11 +44,15 @@ func runPlatformShell(
 		passCopy = cp
 		defer zeroBytes(passCopy)
 
+		sudoPath, err := resolveSudoPath()
+		if err != nil {
+			return nil, err
+		}
 		if passwordless {
-			cmd = exec.Command("sudo", "-n", "--", shell, "-c", command)
+			cmd = exec.Command(sudoPath, "-n", "--", shell, "-c", command)
 		} else {
 			// -k força leitura da linha 1 do stdin pelo sudo, garantindo que a senha nunca vaze ao bash filho.
-			cmd = exec.Command("sudo", "-k", "-S", "-p", "", "--", shell, "-c", command)
+			cmd = exec.Command(sudoPath, "-k", "-S", "-p", "", "--", shell, "-c", command)
 		}
 	} else {
 		cmd = exec.Command(shell, "-c", command)
@@ -119,11 +123,15 @@ func terminatePGID(pgid int, useSudo, passwordless bool, pass []byte, sig string
 
 	// Processo filho rodou sob UID 0 via sudo: precisa de sudo para sinalizar o grupo sem EPERM.
 	target := fmt.Sprintf("-%d", pgid)
+	sudoPath, err := resolveSudoPath()
+	if err != nil {
+		return
+	}
 	var kcmd *exec.Cmd
 	if passwordless {
-		kcmd = exec.Command("sudo", "-n", "--", "kill", "-"+sig, "--", target)
+		kcmd = exec.Command(sudoPath, "-n", "--", killBinaryPath(), "-"+sig, "--", target)
 	} else {
-		kcmd = exec.Command("sudo", "-k", "-S", "-p", "", "--", "kill", "-"+sig, "--", target)
+		kcmd = exec.Command(sudoPath, "-k", "-S", "-p", "", "--", killBinaryPath(), "-"+sig, "--", target)
 		buf := make([]byte, len(pass)+1)
 		copy(buf, pass)
 		buf[len(pass)] = '\n'

@@ -29,10 +29,14 @@ func startPlatformProc(command, cwd string, asAdmin bool, admin *AdminVault, std
 			return nil, nil, errors.New("modo admin (sudo) não desbloqueado no painel do DeskDoor")
 		}
 		passwordless, passCopy = pwless, cp
+		sudoPath, err := resolveSudoPath()
+		if err != nil {
+			return nil, nil, err
+		}
 		if passwordless {
-			cmd = exec.Command("sudo", "-n", "--", shell, "-c", command)
+			cmd = exec.Command(sudoPath, "-n", "--", shell, "-c", command)
 		} else {
-			cmd = exec.Command("sudo", "-k", "-S", "-p", "", "--", shell, "-c", command)
+			cmd = exec.Command(sudoPath, "-k", "-S", "-p", "", "--", shell, "-c", command)
 		}
 	} else {
 		cmd = exec.Command(shell, "-c", command)

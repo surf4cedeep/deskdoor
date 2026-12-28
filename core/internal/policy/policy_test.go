@@ -365,8 +365,8 @@ func TestL1AllowlistBlocksShellInjectionAndDangerousPatterns(t *testing.T) {
 		Path:    canonWS,
 		Command: "go test ./...",
 	})
-	if safeRes.Action != ActionApprove || safeRes.SuggestedPattern != "go *" {
-		t.Fatalf("esperava ActionApprove + SuggestedPattern='go *' para comando seguro, obteve %+v", safeRes)
+	if safeRes.Action != ActionApprove || safeRes.SuggestedPattern != "go test *" {
+		t.Fatalf("esperava ActionApprove + SuggestedPattern='go test *' para comando seguro, obteve %+v", safeRes)
 	}
 }
 
@@ -549,6 +549,60 @@ func TestWindowsPathSyntaxRejectsADSAndReserved(t *testing.T) {
 		}
 		if _, err := ResolvePath(ws, "CON"); err == nil {
 			t.Fatal("ResolvePath no Windows devia rejeitar nome reservado")
+		}
+	}
+}
+
+// DD-13: sugestão de allowlist presa ao subcomando; "git *"/"make *"
+// num clique liberava push/config/alvo arbitrário.
+func TestSuggestCommandPatternSubcommand(t *testing.T) {
+	cases := map[string]string{
+		"git status":           "git status",
+		"git status --short":   "git status *",
+		"git log --oneline":    "git log *",
+		"git push origin main": "",
+		"git config user.name": "",
+		"git checkout main":    "",
+		"git":                  "",
+		"docker ps":            "docker ps",
+		"docker run alpine":    "",
+		"npm test":             "npm test",
+		"npm run build":        "",
+		"go test ./...":        "go test *",
+		"go run .":             "",
+		"cargo test":           "cargo test",
+		"make build":           "",
+		"kubectl get pods":     "kubectl get *",
+		"kubectl delete pod x": "",
+		"pytest -q":            "pytest *",
+		"pytest":               "pytest",
+	}
+	for cmd, want := range cases {
+		if got := suggestCommandPattern(cmd); got != want {
+			t.Errorf("suggestCommandPattern(%q) = %q, esperava %q", cmd, got, want)
+		}
+	}
+}
+
+// DD-17: nomes/caminhos de credencial que faltavam na lista protegida.
+func TestProtectedPathsCompleted(t *testing.T) {
+	ws := t.TempDir()
+	protected := []string{
+		".git-credentials", ".pypirc", ".vault-token", ".pgpass",
+		"id_ecdsa", "id_dsa", "chave.ppk", "cert.p12", "store.keystore",
+		filepath.Join(".cargo", "credentials.toml"),
+		filepath.Join(".config", "containers", "auth.json"),
+	}
+	for _, rel := range protected {
+		p := filepath.Join(ws, rel)
+		if !IsProtectedWithConfig(p, "", "") {
+			t.Errorf("%s deveria ser protegido", rel)
+		}
+	}
+	// Chave pública e arquivo comum não são protegidos pelo nome.
+	for _, rel := range []string{"id_ed25519.pub", "main.go", "README.md", "config.json"} {
+		if IsProtectedWithConfig(filepath.Join(ws, rel), "", "") {
+			t.Errorf("%s não deveria ser protegido pelo nome", rel)
 		}
 	}
 }

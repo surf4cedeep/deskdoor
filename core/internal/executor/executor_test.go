@@ -203,3 +203,35 @@ func waitForPIDFile(t *testing.T, path string, maxWait time.Duration) int {
 	t.Fatalf("timeout aguardando PID do processo filho em %s", path)
 	return 0
 }
+
+// DD-14: PrepareWrite/Patch recusam arquivo acima do teto antes de
+// ler (arquivo esparso: se lesse, alocaria 21 MB à toa; o erro tem
+// que vir do tamanho, não de conteúdo).
+func TestPrepareWriteCapBeforeRead(t *testing.T) {
+	dir := t.TempDir()
+	big := filepath.Join(dir, "big.txt")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(MaxPrepareBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	if _, err := PrepareWrite(big, "overwrite", "x", ""); err == nil {
+		t.Fatal("PrepareWrite aceitou arquivo acima do teto")
+	}
+	if _, err := PreparePatch([]PatchFile{{Path: big, Edits: []PatchEdit{{OldText: "a", NewText: "b"}}}}); err == nil {
+		t.Fatal("PreparePatch aceitou arquivo acima do teto")
+	}
+	if _, err := PrepareWrite(filepath.Join(dir, "novo.txt"), "overwrite", strings.Repeat("x", MaxPrepareBytes+1), ""); err == nil {
+		t.Fatal("PrepareWrite aceitou conteúdo acima do teto")
+	}
+	// Arquivo normal continua preparando.
+	small := filepath.Join(dir, "small.txt")
+	_ = os.WriteFile(small, []byte("oi\n"), 0o600)
+	if _, err := PrepareWrite(small, "overwrite", "tchau\n", ""); err != nil {
+		t.Fatalf("PrepareWrite normal recusado: %v", err)
+	}
+}
