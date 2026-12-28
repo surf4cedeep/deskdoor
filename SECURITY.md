@@ -54,10 +54,14 @@ to the machine, because at L3 it is one.
 - **CORS:** `Access-Control-Allow-Origin: *` is required for web AI
   clients; it means any page holding the URL could call it. Never
   paste a session URL into an untrusted page.
-- **Updates:** the maintainer Ed25519 public key is embedded in the
-  core; signed-manifest updates stay fail-closed until the manifest
-  is hosted at a real HTTPS URL (still a placeholder). Environment
-  variables cannot override the manifest URL or the verification key.
+- **Updates:** from v0.1.2 the core checks the signed manifest
+  (`signed.json`) of the latest GitHub release and verifies its
+  Ed25519 signature against the maintainer public key embedded in
+  the core before decoding. Downloads need explicit user approval,
+  are verified by size + SHA-256, and the installer is never
+  auto-executed. Builds 0.1.0/0.1.1 have no manifest URL and update
+  manually. Environment variables cannot override the manifest URL
+  or the verification key.
   The Windows Setup is not Authenticode-signed yet; SmartScreen will warn.
 
 Found a hole? Open a private security advisory on GitHub, or an issue

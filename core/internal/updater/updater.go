@@ -25,11 +25,13 @@ import (
 // Constantes configuráveis em build time via -ldflags "-X ...".
 // A chave privada Ed25519 NUNCA entra no binário nem no repositório.
 var (
-	CurrentVersion = "0.1.0"
-	// Placeholder: definir a URL HTTPS do manifesto assinado antes do
-	// release (ex.: "https://SEU-DOMINIO/deskdoor/signed.json").
-	// Vazia = updates inativos (fail-closed), mesmo com a chave abaixo.
-	DefaultManifestURL = ""
+	CurrentVersion = "0.1.2"
+	// URL ativa desde a v0.1.2: signed.json da release mais recente
+	// no GitHub. Cada release anexa o seu signed.json assinado;
+	// builds 0.1.0/0.1.1 não têm URL e atualizam manualmente.
+	// Assinatura verificada antes de decodificar; download só com
+	// aprovação explícita e o instalador nunca é auto-executado.
+	DefaultManifestURL = "https://github.com/surf4cedeep/deskdoor/releases/latest/download/signed.json"
 	// Chave publica Ed25519 do mantenedor (gerada em 2026-12-27; a
 	// privada fica offline, fora do repositorio, e nunca entra no build).
 	DefaultPublicKeyHex = "c2f5b9c8a866fb905a06365fdc7074768f0e929929ec7fcd693196f8fc5da8b8"

@@ -425,6 +425,26 @@ export default function App() {
       ? formatIngressError(s.ingressErrorCode, modalError, t)
       : modalError;
 
+  async function decideApproval(
+    approvalId: string,
+    decision: "allow_once" | "allow_pattern" | "deny",
+    pattern?: string
+  ) {
+    setUiError("");
+    try {
+      await sendCommand("approval.decide", {
+        approval_id: approvalId,
+        decision,
+        ...(pattern ? { pattern } : {}),
+      });
+    } catch (err) {
+      // Aprovação expirada ou cliente desistiu: mostrar, nunca engolir.
+      setUiError(
+        t.approvalDecideError(err instanceof Error ? err.message : String(err))
+      );
+    }
+  }
+
   function openResetNodeFlow() {
     setShowNew(false);
     setModalError("");
@@ -437,6 +457,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale === "pt" ? "pt-BR" : "en";
   }, [locale]);
+
+  // Aprovacao pendente com a janela minimizada/sem foco pisca na barra
+  // de tarefas; o Rust para ao focar e ao decidir/expirar/cancelar.
+  useEffect(() => {
+    void invoke("set_pending_approvals", { count: s.approvals.length }).catch(
+      () => {}
+    );
+  }, [s.approvals.length]);
 
   // Relógio de 1s apenas quando houver sessão com tempo limite definido
   useEffect(() => {
@@ -524,16 +552,10 @@ export default function App() {
 
       if (e.key === "Enter") {
         e.preventDefault();
-        void sendCommand("approval.decide", {
-          approval_id: activeApproval.id,
-          decision: "allow_once",
-        });
+        void decideApproval(activeApproval.id, "allow_once");
       } else if (e.key === "Escape") {
         e.preventDefault();
-        void sendCommand("approval.decide", {
-          approval_id: activeApproval.id,
-          decision: "deny",
-        });
+        void decideApproval(activeApproval.id, "deny");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -935,7 +957,7 @@ export default function App() {
                 <span className="t-label-sm uppercase tracking-wider dd-text-subtle">
                   {t.updatesSectionHeading}
                 </span>
-                <span className="t-mono-sm dd-support-network">v0.1.0</span>
+                <span className="t-mono-sm dd-support-network">v0.1.2</span>
               </div>
 
               <p className="t-body-sm dd-connect-desc">{t.updatesPolicyDesc}</p>
@@ -1015,7 +1037,7 @@ export default function App() {
           </div>
 
           <footer className="dd-settings-footer">
-            <span className="t-mono-sm dd-text-subtle">v0.1.0</span>
+            <span className="t-mono-sm dd-text-subtle">v0.1.2</span>
           </footer>
         </section>
       </main>
@@ -1968,10 +1990,7 @@ export default function App() {
                           type="button"
                           className="dd-btn dd-btn-danger-subtle t-label-lg"
                           onClick={() =>
-                            void sendCommand("approval.decide", {
-                              approval_id: appr.id,
-                              decision: "deny",
-                            })
+                            void decideApproval(appr.id, "deny")
                           }
                         >
                           {t.deny}
@@ -1983,11 +2002,11 @@ export default function App() {
                             className="dd-btn dd-btn-high dd-btn-radius-md t-label-lg"
                             title={t.allowPatternTitle(appr.suggested_pattern)}
                             onClick={() =>
-                              void sendCommand("approval.decide", {
-                                approval_id: appr.id,
-                                decision: "allow_pattern",
-                                pattern: appr.suggested_pattern,
-                              })
+                              void decideApproval(
+                                appr.id,
+                                "allow_pattern",
+                                appr.suggested_pattern
+                              )
                             }
                           >
                             {t.allowPattern}
@@ -1998,10 +2017,7 @@ export default function App() {
                           type="button"
                           className="dd-btn dd-btn-primary t-label-lg"
                           onClick={() =>
-                            void sendCommand("approval.decide", {
-                              approval_id: appr.id,
-                              decision: "allow_once",
-                            })
+                            void decideApproval(appr.id, "allow_once")
                           }
                         >
                           {t.allowOnce}

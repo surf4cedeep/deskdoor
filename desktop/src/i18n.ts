@@ -91,6 +91,7 @@ export interface Messages {
   allowPattern: string;
   allowPatternTitle: (pattern: string) => string;
   allowOnce: string;
+  approvalDecideError: (msg: string) => string;
   pinDriftHeading: string;
   pinDriftHint: string;
   pinDriftDesc: (exposed: string, alias: string) => string;
@@ -293,7 +294,7 @@ const PT_MESSAGES: Messages = {
   hotkeyArmedTitle: (label) => `Atalho global armado: ${label}`,
   hotkeyFallbackTitle: "Atalho local Ctrl+Alt+Shift+K ativo na janela",
   connectTitle: "Conectar nó",
-  embeddedVersionTag: "v0.1.0 · EMBUTIDO",
+  embeddedVersionTag: "v0.1.2 · EMBUTIDO",
   connectDesc:
     "O nó roda embutido direto no aplicativo, sem daemon em segundo plano — nada liga ou aceita conexões sozinho.",
   endpointLabel: "Endpoint",
@@ -345,6 +346,8 @@ const PT_MESSAGES: Messages = {
   allowPattern: "Permitir padrão",
   allowPatternTitle: (pattern) => `Permitir "${pattern}" nesta sessão`,
   allowOnce: "Permitir 1x",
+  approvalDecideError: (msg) =>
+    `Essa aprovação já expirou ou o cliente desistiu — nada foi executado. (${msg})`,
   pinDriftHeading: "Pin SHA-256 Alterado (Bloqueado)",
   pinDriftHint: "REAPROVAÇÃO EXPLÍCITA COM DIFF OBRIGATÓRIA",
   pinDriftDesc: (exposed, alias) =>
@@ -599,7 +602,7 @@ const EN_MESSAGES: Messages = {
   hotkeyArmedTitle: (label) => `Global shortcut armed: ${label}`,
   hotkeyFallbackTitle: "Local Ctrl+Alt+Shift+K shortcut active in window",
   connectTitle: "Connect node",
-  embeddedVersionTag: "v0.1.0 · EMBEDDED",
+  embeddedVersionTag: "v0.1.2 · EMBEDDED",
   connectDesc:
     "The node runs embedded directly inside the app with no background daemon — nothing starts or accepts connections on its own.",
   endpointLabel: "Endpoint",
@@ -651,6 +654,8 @@ const EN_MESSAGES: Messages = {
   allowPattern: "Allow pattern",
   allowPatternTitle: (pattern) => `Allow "${pattern}" in this session`,
   allowOnce: "Allow 1x",
+  approvalDecideError: (msg) =>
+    `This approval already expired or the client gave up — nothing was executed. (${msg})`,
   pinDriftHeading: "SHA-256 Pin Changed (Blocked)",
   pinDriftHint: "EXPLICIT REAPPROVAL WITH DIFF REQUIRED",
   pinDriftDesc: (exposed, alias) =>

@@ -30,6 +30,11 @@ const (
 	maxBatchItems = 20
 )
 
+// toolProgressInterval é o ritmo do sinal de vida em POST tools/call
+// via SSE. Sem ele, uma aprovação demorada parece conexão morta para o
+// cliente MCP, que cancela antes do clique do dono (defeito 28/12).
+var toolProgressInterval = 5 * time.Second
+
 var supportedProtocolVersions = map[string]bool{
 	"2025-11-25": true,
 	"2025-06-18": true,
@@ -234,7 +239,7 @@ func (s *Server) handleGETStream(w http.ResponseWriter, r *http.Request, sess *s
 	accept := strings.ToLower(r.Header.Get("Accept"))
 	hasSessionHeader := strings.TrimSpace(r.Header.Get("Mcp-Session-Id")) != ""
 	// Se o cliente já inicializou (envia Mcp-Session-Id) e abriu o canal SSE opcional do Streamable HTTP,
-	// mantemos um stream SSE limpo com keepalive até o cliente desconectar ou a sessão encerrar.
+	// mantémos um stream SSE limpo com keepalive até o cliente desconectar ou a sessão encerrar.
 	// Em sondas iniciais sem Mcp-Session-Id, retornamos 405 com Allow para que clientes usem POST diretamente
 	// (evitando hang de clientes SSE legados aguardando evento "endpoint").
 	if strings.Contains(accept, "text/event-stream") && hasSessionHeader {
@@ -280,6 +285,121 @@ func wantsSSEOnly(acceptHeader string) bool {
 		!strings.Contains(low, "*/*")
 }
 
+func acceptsSSE(acceptHeader string) bool {
+	return strings.Contains(strings.ToLower(acceptHeader), "text/event-stream")
+}
+
+// progressTokenOf extrai params._meta.progressToken (string ou número,
+// conforme MCP). Token de outro tipo é ignorado: cai no keepalive SSE.
+func progressTokenOf(req rpcRequest) json.RawMessage {
+	var params struct {
+		Meta struct {
+			ProgressToken json.RawMessage `json:"progressToken"`
+		} `json:"_meta"`
+	}
+	if len(req.Params) == 0 || json.Unmarshal(req.Params, &params) != nil {
+		return nil
+	}
+	tok := bytes.TrimSpace(params.Meta.ProgressToken)
+	if len(tok) == 0 || string(tok) == "null" {
+		return nil
+	}
+	var asString string
+	var asNumber float64
+	if json.Unmarshal(tok, &asString) != nil && json.Unmarshal(tok, &asNumber) != nil {
+		return nil
+	}
+	return append(json.RawMessage(nil), tok...)
+}
+
+func writeSSEData(w http.ResponseWriter, flusher http.Flusher, payload any) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "event: message\ndata: %s\n\n", raw); err != nil {
+		return err
+	}
+	flusher.Flush()
+	return nil
+}
+
+func writeToolProgress(w http.ResponseWriter, flusher http.Flusher, token json.RawMessage, progress int) error {
+	if len(token) == 0 {
+		if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+			return err
+		}
+		flusher.Flush()
+		return nil
+	}
+	return writeSSEData(w, flusher, map[string]any{
+		"jsonrpc": "2.0",
+		"method":  "notifications/progress",
+		"params": map[string]any{
+			"progressToken": token,
+			"progress":      progress,
+			"message":       "Waiting for approval or execution",
+		},
+	})
+}
+
+type rpcRunResult struct {
+	payload any
+	proto   string
+}
+
+// streamRPCWithProgress inicia a resposta SSE imediatamente e mantém
+// progresso/keepalive enquanto run espera aprovação ou executa. O
+// resultado final vai como último evento SSE. Retorna false sem rodar
+// nada se o ResponseWriter não suporta flush.
+func (s *Server) streamRPCWithProgress(w http.ResponseWriter, r *http.Request, token json.RawMessage, run func(context.Context) (any, string)) bool {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		return false
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	done := make(chan rpcRunResult, 1)
+	go func() {
+		payload, proto := run(ctx)
+		done <- rpcRunResult{payload: payload, proto: proto}
+	}()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+
+	progress := 0
+	if err := writeToolProgress(w, flusher, token, progress); err != nil {
+		cancel()
+		<-done
+		return true
+	}
+	ticker := time.NewTicker(toolProgressInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case res := <-done:
+			_ = writeSSEData(w, flusher, res.payload)
+			return true
+		case <-ctx.Done():
+			// Cliente desistiu: a aprovação resolve cancelled e a
+			// ferramenta não executa. Esperar o run encerrar evita
+			// corrida com uma aprovação tardia.
+			<-done
+			return true
+		case <-ticker.C:
+			progress++
+			if err := writeToolProgress(w, flusher, token, progress); err != nil {
+				cancel()
+				<-done
+				return true
+			}
+		}
+	}
+}
+
 func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *session.Session, token string) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxRPCBodyBytes+1))
 	if err != nil || len(body) > maxRPCBodyBytes {
@@ -309,24 +429,54 @@ func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *ses
 			writeRPC(w, r, nil, nil, &rpcError{Code: -32000, Message: "rate limit: too many requests"})
 			return
 		}
-		responses := make([]rpcResponse, 0, len(batch))
+		runBatch := func(ctx context.Context) ([]rpcResponse, string) {
+			responses := make([]rpcResponse, 0, len(batch))
+			proto := ""
+			for _, req := range batch {
+				if req.JSONRPC != "2.0" || req.Method == "" {
+					responses = append(responses, rpcResponse{
+						JSONRPC: "2.0",
+						ID:      json.RawMessage("null"),
+						Error:   &rpcError{Code: -32600, Message: "JSON-RPC 2.0 inválido"},
+					})
+					continue
+				}
+				if isNotificationID(req.ID) {
+					continue
+				}
+				resp, p := s.executeRPCRequest(ctx, sess, req)
+				if p != "" {
+					proto = p
+				}
+				responses = append(responses, resp)
+			}
+			return responses, proto
+		}
+		hasToolCall := false
+		var batchToken json.RawMessage
 		for _, req := range batch {
-			if req.JSONRPC != "2.0" || req.Method == "" {
-				responses = append(responses, rpcResponse{
-					JSONRPC: "2.0",
-					ID:      json.RawMessage("null"),
-					Error:   &rpcError{Code: -32600, Message: "JSON-RPC 2.0 inválido"},
-				})
-				continue
+			if req.Method == "tools/call" && !isNotificationID(req.ID) {
+				hasToolCall = true
+				if batchToken == nil {
+					batchToken = progressTokenOf(req)
+				}
 			}
-			if isNotificationID(req.ID) {
-				continue
+		}
+		if hasToolCall && acceptsSSE(r.Header.Get("Accept")) {
+			streamed := s.streamRPCWithProgress(w, r, batchToken, func(ctx context.Context) (any, string) {
+				responses, proto := runBatch(ctx)
+				if len(responses) == 0 {
+					return rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Result: map[string]any{}}, proto
+				}
+				return responses, proto
+			})
+			if streamed {
+				return
 			}
-			resp, proto := s.executeRPCRequest(r.Context(), sess, req)
-			if proto != "" {
-				w.Header().Set("MCP-Protocol-Version", proto)
-			}
-			responses = append(responses, resp)
+		}
+		responses, proto := runBatch(r.Context())
+		if proto != "" {
+			w.Header().Set("MCP-Protocol-Version", proto)
 		}
 		if len(responses) == 0 {
 			w.WriteHeader(http.StatusAccepted)
@@ -347,6 +497,14 @@ func (s *Server) handleJSONRPC(w http.ResponseWriter, r *http.Request, sess *ses
 		return
 	}
 
+	if req.Method == "tools/call" && acceptsSSE(r.Header.Get("Accept")) {
+		streamed := s.streamRPCWithProgress(w, r, progressTokenOf(req), func(ctx context.Context) (any, string) {
+			return s.executeRPCRequest(ctx, sess, req)
+		})
+		if streamed {
+			return
+		}
+	}
 	resp, proto := s.executeRPCRequest(r.Context(), sess, req)
 	if proto != "" {
 		w.Header().Set("MCP-Protocol-Version", proto)
@@ -394,7 +552,7 @@ func (s *Server) executeRPCRequest(ctx context.Context, sess *session.Session, r
 				},
 				"serverInfo": map[string]any{
 					"name":    "deskdoor",
-					"version": "0.1.0",
+					"version": "0.1.2",
 				},
 				"instructions": instructions,
 			},

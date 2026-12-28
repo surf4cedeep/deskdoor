@@ -1,9 +1,0 @@
-[build]
-rustflags = [
-  "--remap-path-prefix=C:\\Users\\B=/u",
-  "--remap-path-prefix=C:\\Users\\B\\.rustup=/rs",
-  "--remap-path-prefix=C:\\Users\\B\\.cargo=/c",
-  "--remap-path-prefix=C:\\Users\\B\\.cargo\\registry=/r",
-  "--remap-path-prefix=C:\\Users\\B\\Projetos\\DeskDoor=/dd",
-  "-C", "link-arg=/PDBALTPATH:dd-setup.pdb",
-]
