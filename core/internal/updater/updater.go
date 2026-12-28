@@ -26,8 +26,13 @@ import (
 // A chave privada Ed25519 NUNCA entra no binário nem no repositório.
 var (
 	CurrentVersion      = "0.1.0"
-	DefaultManifestURL  = ""
-	DefaultPublicKeyHex = ""
+	// Placeholder: definir a URL HTTPS do manifesto assinado antes do
+	// release (ex.: "https://SEU-DOMINIO/deskdoor/signed.json").
+	// Vazia = updates inativos (fail-closed), mesmo com a chave abaixo.
+	DefaultManifestURL = ""
+	// Chave publica Ed25519 do mantenedor (gerada em 2026-12-27; a
+	// privada fica offline, fora do repositorio, e nunca entra no build).
+	DefaultPublicKeyHex = "c2f5b9c8a866fb905a06365fdc7074768f0e929929ec7fcd693196f8fc5da8b8"
 )
 
 const (

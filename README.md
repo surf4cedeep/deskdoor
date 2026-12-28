@@ -37,7 +37,7 @@ Nothing runs in the background: no daemon, no auto-start, no silent connections.
 - **In-RAM Blackboard & Session Handoff (`blackboard_read`, `blackboard_write`, `session_handoff`)**:
   - Ephemeral per-workspace shared notes and structured handoff bundles (summary, next steps, blackboard snapshot, recent activity) kept 100% in RAM with DLP redaction — ready to transfer work between AI clients and wiped immediately on **STOP ALL** or shutdown.
 - **Full action set**: `fs_glob` (gitignore-aware), `fs_search` with `file_glob`/`context_lines`/`files_only`, batch `fs_read`, atomic multi-file `fs_patch`, `fs_manage` (delete/move), background processes (`proc_start`/`proc_read`/`proc_stop`, killed on STOP ALL/close), `fs_read_image` (resized MCP image block), and `check_run` presets (`build`/`typecheck`/`lint`/`test`) or configurable `bin`+`args` — all under the same policy/approval/DLP/staging. Optional **compact mode** exposes only `deskdoor_read` + `deskdoor_act` so web AIs ask permission once; solo sessions hide blackboard/handoff.
-- **Updates: not enabled yet.** The signed, user-approved updater code exists but stays fail-closed (no maintainer key/manifest injected); it is not a shipped feature today.
+- **Updates: not enabled yet.** The signed, user-approved updater code exists but stays fail-closed (maintainer public key embedded; signed manifest not hosted yet); it is not a shipped feature today.
 - **MCP aggregation (local `stdio` + remote Streamable HTTP)**:
   - Persisted catalog (`upstreams.json`, `0600`) with ephemeral per-session runtime; servers only start when checked at session creation.
   - Mandatory `alias__` tool prefixing (reserved names blocked; never overrides `fs_list`, `fs_read`, `fs_write`, `shell_exec`).
@@ -122,7 +122,8 @@ Demo video: not recorded yet.
 
 ## Updates
 
-Not enabled in current builds. The updater is fail-closed until a
-release build injects the maintainer public key + manifest URL;
+Not enabled in current builds. The maintainer Ed25519 public key is
+embedded in the core, but the signed manifest is not hosted yet
+(manifest URL still a placeholder), so the updater stays fail-closed;
 until then, download new versions manually and verify the SHA-256.
 See [docs/RELEASING.md](docs/RELEASING.md).

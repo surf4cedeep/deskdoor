@@ -23,3 +23,5 @@ teste-*.txt
 manifest*.json
 signed*.json
 .DS_Store
+chave-update-privada.txt
+chave-*.txt

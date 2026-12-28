@@ -37,7 +37,7 @@ Nada roda em segundo plano: sem daemon, sem inicialização automática, sem con
 - **Blackboard em RAM e Handoff de Sessão (`blackboard_read`, `blackboard_write`, `session_handoff`)**:
   - Notas compartilhadas efêmeras por workspace e pacotes estruturados de handoff (resumo, próximos passos, snapshot do blackboard e atividade recente) mantidos 100% em RAM com redação DLP — prontos para transferir trabalho entre IAs e zerados imediatamente no **STOP ALL** ou ao fechar.
 - **Conjunto completo de ações**: `fs_glob` (respeita .gitignore), `fs_search` com `file_glob`/`context_lines`/`files_only`, `fs_read` em lote, `fs_patch` atômico multi-arquivo, `fs_manage` (delete/move), processos em background (`proc_start`/`proc_read`/`proc_stop`, mortos no STOP ALL/fechar), `fs_read_image` (bloco image MCP redimensionado) e `check_run` com presets (`build`/`typecheck`/`lint`/`test`) ou `bin`+`args` configurável — tudo na mesma política/aprovação/DLP/staging. **Modo compacto** opcional expõe só `deskdoor_read` + `deskdoor_act` pra IA web pedir permissão uma vez; sessão solo esconde blackboard/handoff.
-- **Atualizações: ainda não ativas.** O código do atualizador assinado e aprovado pelo dono existe, mas fica fail-closed (sem chave/manifesto do mantenedor injetados); não é um recurso entregue hoje.
+- **Atualizações: ainda não ativas.** O código do atualizador assinado e aprovado pelo dono existe, mas fica fail-closed (chave pública do mantenedor embutida; manifesto assinado ainda não hospedado); não é um recurso entregue hoje.
 - **Agregação de MCPs (local `stdio` + remoto Streamable HTTP)**:
   - Catálogo persistido (`upstreams.json`, `0600`) com runtime efêmero por sessão; servidores só sobem quando marcados na criação da sessão.
   - Prefixo obrigatório `alias__` em toda ferramenta agregada (nomes reservados bloqueados; nunca sobrescreve `fs_list`, `fs_read`, `fs_write`, `shell_exec`).
@@ -122,7 +122,8 @@ Vídeo de demonstração: ainda não gravado.
 
 ## Atualizações
 
-Não ativas nos builds atuais. O atualizador fica fail-closed até um
-build de release injetar chave pública + URL do manifesto do
-mantenedor; até lá, baixe versões novas manualmente e confira o
-SHA-256. Veja [docs/RELEASING.md](docs/RELEASING.md).
+Não ativas nos builds atuais. A chave pública Ed25519 do mantenedor
+está embutida no core, mas o manifesto assinado ainda não está
+hospedado (URL do manifesto ainda é placeholder), então o
+atualizador fica fail-closed; até lá, baixe versões novas
+manualmente e confira o SHA-256. Veja [docs/RELEASING.md](docs/RELEASING.md).
