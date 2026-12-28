@@ -2,7 +2,12 @@
 
 package executor
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
+
+const typedKillTimeout = 400 * time.Millisecond
 
 // typedGrandchildCmd sobe um neto longevo (sleep 30) que herda o
 // stdout do pai. Com exitParent, o pai sai na hora e só o neto segura

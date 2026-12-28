@@ -166,11 +166,13 @@ func TestTypedRunnerKillsGrandchildTree(t *testing.T) {
 			timeout := 30 * time.Second
 			switch mode {
 			case "timeout":
-				timeout = 400 * time.Millisecond
+				// Folga para o pai subir e registrar o neto antes
+				// do corte (PowerShell no CI Windows é lento).
+				timeout = typedKillTimeout
 			case "cancel":
 				go func() {
 					// Cancela só depois que o neto existe.
-					for i := 0; i < 100; i++ {
+					for i := 0; i < 400; i++ {
 						if _, err := os.Stat(pidFile); err == nil {
 							break
 						}
@@ -186,7 +188,7 @@ func TestTypedRunnerKillsGrandchildTree(t *testing.T) {
 			if err != nil {
 				t.Fatalf("runDirectBinary: %v", err)
 			}
-			if elapsed > 10*time.Second {
+			if elapsed > typedKillTimeout+15*time.Second {
 				t.Fatalf("retorno estourou o teto: %v (res=%+v)", elapsed, res)
 			}
 			if mode == "timeout" && !res.TimedOut {
