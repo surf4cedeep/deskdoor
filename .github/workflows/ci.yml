@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.23'
+          go-version: '1.26'
       - name: test
         working-directory: core
         run: go test ./...
@@ -72,21 +72,24 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: desktop
         run: npm audit --omit=dev --audit-level=high
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: matrix.os == 'windows-latest'
+        with:
+          go-version: '1.26'
+      - name: build core sidecar
+        if: matrix.os == 'windows-latest'
+        run: node scripts/build-core.mjs
       - name: cargo check desktop (tauri)
         if: matrix.os == 'windows-latest'
         working-directory: desktop/src-tauri
         run: cargo check
+      - name: tauri build smoke (windows, no bundle)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: npm run build:desktop
+      # instalador/build.rs embeds desktop/src-tauri/target/release/*.exe,
+      # so its cargo check only works after the tauri build above.
       - name: cargo check installer
         if: matrix.os == 'windows-latest'
         working-directory: instalador
         run: cargo check
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        if: matrix.os == 'windows-latest'
-        with:
-          go-version: '1.23'
-      - name: tauri build smoke (windows, no bundle)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          node scripts/build-core.mjs
-          npm run build:desktop
