@@ -46,8 +46,9 @@ to the machine, because at L3 it is one.
 - **CORS:** `Access-Control-Allow-Origin: *` is required for web AI
   clients; it means any page holding the URL could call it. Never
   paste a session URL into an untrusted page.
-- **Updates:** signed-manifest updates are fail-closed until a
-  release key and manifest URL are configured. The Windows Setup is
+- **Updates:** the maintainer Ed25519 public key is embedded in the
+  core; signed-manifest updates stay fail-closed until the manifest
+  is hosted at a real HTTPS URL (still a placeholder). The Windows Setup is
   not Authenticode-signed yet; SmartScreen will warn.
 
 Found a hole? Open a private security advisory on GitHub, or an issue
