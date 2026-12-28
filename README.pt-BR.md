@@ -64,7 +64,13 @@ Arquitetura: [docs/architecture.md](docs/architecture.md).
 
 **Existe relay hospedado do DeskDoor?** Não.
 
-**Atualização automática?** Não. Fail-closed até chave + manifesto do mantenedor. [docs/RELEASING.md](docs/RELEASING.md).
+**Atualização automática?** Não.
+
+Não ativas nos builds atuais. A chave pública Ed25519 do mantenedor
+está embutida no core, mas o manifesto assinado ainda não está
+hospedado (URL do manifesto ainda é placeholder), então o
+atualizador fica fail-closed; até lá, baixe versões novas
+manualmente e confira o SHA-256. Veja [docs/RELEASING.md](docs/RELEASING.md).
 
 **Só Windows?** Core Windows e Linux; caminho principal de desktop/instalador é Windows. Aceitação Linux desktop ainda está no roadmap.
 

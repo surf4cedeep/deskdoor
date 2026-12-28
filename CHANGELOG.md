@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Updates: maintainer Ed25519 public key embedded in the core
+  (private key offline, outside the repo); signed manifest not
+  hosted yet, so updates remain fail-closed until its HTTPS URL
+  is configured.
+
 - Docs/repo: lean README (EN/PT) with FAQ; docs for architecture,
   policy, tools, connectors, funnel, relay, building; issue/PR
   templates, CODEOWNERS, label catalog; expanded CONTRIBUTING/SUPPORT.
@@ -22,7 +27,7 @@
   hiding blackboard/handoff.
 - Output DLP, Git staging workspace, typed shell-less tools,
   blackboard/handoff, self-hosted relay, signed user-approved updates
-  (fail-closed until a release key/manifest is configured).
+  (public key embedded; fail-closed until the signed manifest is hosted).
 - MCP aggregation (local stdio + remote HTTP) with schema pinning and
   OS-vault credentials.
 

@@ -64,7 +64,13 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 
 **Is there a hosted DeskDoor relay?** No.
 
-**Are auto-updates on?** No. Fail-closed until a maintainer key + manifest are injected. See [docs/RELEASING.md](docs/RELEASING.md).
+**Are auto-updates on?** No.
+
+Not enabled in current builds. The maintainer Ed25519 public key is
+embedded in the core, but the signed manifest is not hosted yet
+(manifest URL still a placeholder), so the updater stays fail-closed;
+until then, download new versions manually and verify the SHA-256.
+See [docs/RELEASING.md](docs/RELEASING.md).
 
 **Windows only?** Core builds for Windows and Linux; primary desktop/installer path is Windows. Linux desktop acceptance is still open on the roadmap.
 
