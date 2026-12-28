@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"deskdoor/core/internal/approval"
@@ -28,6 +29,9 @@ const (
 	// executava dezenas de milhares de RPCs contando como 1 no rate
 	// limit (DD-06). Itens extras também debitam do rate limit.
 	maxBatchItems = 20
+	// Teto de streams SSE (GET) simultâneos por token (DD-15): sem
+	// ele, cada GET prendia uma goroutine até a sessão acabar.
+	maxSSEPerToken = 4
 )
 
 // toolProgressInterval é o ritmo do sinal de vida em POST tools/call
@@ -87,6 +91,8 @@ type Server struct {
 	procs         *executor.ProcManager
 	rate          *rateLimiter
 	httpServer    *http.Server
+	sseMu         sync.Mutex
+	sseByToken    map[string]int
 }
 
 func NewServer(cfg Config) *Server {
@@ -107,6 +113,7 @@ func NewServer(cfg Config) *Server {
 		board:         board,
 		procs:         executor.NewProcManager(),
 		rate:          newRateLimiter(),
+		sseByToken:    map[string]int{},
 	}
 	s.httpServer = &http.Server{
 		Handler:           s,
@@ -254,6 +261,14 @@ func (s *Server) handleGETStream(w http.ResponseWriter, r *http.Request, sess *s
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		if !s.acquireSSE(token) {
+			w.Header().Set("Retry-After", "5")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","error":{"code":-32000,"message":"too many SSE streams for this session"}}` + "\n"))
+			return
+		}
+		defer s.releaseSSE(token)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Connection", "keep-alive")
 		w.Header().Set("X-Accel-Buffering", "no")
@@ -281,6 +296,26 @@ func (s *Server) handleGETStream(w http.ResponseWriter, r *http.Request, sess *s
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusMethodNotAllowed)
 	_, _ = w.Write([]byte(`{"jsonrpc":"2.0","error":{"code":-32000,"message":"Method Not Allowed: use POST for MCP Streamable HTTP JSON-RPC requests."}}` + "\n"))
+}
+
+func (s *Server) acquireSSE(token string) bool {
+	s.sseMu.Lock()
+	defer s.sseMu.Unlock()
+	if s.sseByToken[token] >= maxSSEPerToken {
+		return false
+	}
+	s.sseByToken[token]++
+	return true
+}
+
+func (s *Server) releaseSSE(token string) {
+	s.sseMu.Lock()
+	defer s.sseMu.Unlock()
+	if s.sseByToken[token] <= 1 {
+		delete(s.sseByToken, token)
+		return
+	}
+	s.sseByToken[token]--
 }
 
 func wantsSSEOnly(acceptHeader string) bool {
