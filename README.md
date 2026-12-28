@@ -2,9 +2,13 @@
 
 # DeskDoor
 
+[![CI](https://github.com/surf4cedeep/deskdoor/actions/workflows/ci.yml/badge.svg)](https://github.com/surf4cedeep/deskdoor/actions/workflows/ci.yml)
+
 [Português (BR)](README.pt-BR.md)
 
 **Close the door, everything stops.**
+
+Windows desktop · Linux core · macOS: no
 
 Local [MCP](https://modelcontextprotocol.io/) gateway for your PC: embedded Tailscale node (`tsnet` + Funnel) or a self-hosted relay, per-session tools, explicit operator control. Nothing runs in the background — no daemon, no auto-start. Closing the app or **STOP ALL** tears down the tunnel, tokens, and child processes.
 
@@ -38,7 +42,7 @@ Panic shortcut: `Ctrl+Alt+Shift+K` → **STOP ALL**.
 | Claude (web) | Tested |
 | Gemini (web) | Tested |
 | Grok (web) | Tested |
-| ChatGPT (web) | Unsupported until validated |
+| ChatGPT (web) | Unsupported |
 
 Details: [docs/connectors.md](docs/connectors.md).
 
@@ -48,7 +52,7 @@ Details: [docs/connectors.md](docs/connectors.md).
 - Native file/shell/git/test tools + optional compact mode ([docs/tools.md](docs/tools.md))
 - Output DLP, optional Git staging worktree, MCP aggregation with schema pin
 - TTL default **30 minutes** in core; unlimited only with an explicit flag
-- MCP POST rate limits (per token and per IP)
+- **STOP ALL** (`Ctrl+Alt+Shift+K`) kills tunnel, tokens, and child processes
 
 Architecture: [docs/architecture.md](docs/architecture.md).
 

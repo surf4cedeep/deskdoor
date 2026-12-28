@@ -2,9 +2,13 @@
 
 # DeskDoor
 
+[![CI](https://github.com/surf4cedeep/deskdoor/actions/workflows/ci.yml/badge.svg)](https://github.com/surf4cedeep/deskdoor/actions/workflows/ci.yml)
+
 [English](README.md)
 
 **Fechou a porta, parou tudo.**
+
+Windows desktop · Linux core · macOS: não
 
 Gateway [MCP](https://modelcontextprotocol.io/) local para o seu PC: nó Tailscale embutido (`tsnet` + Funnel) ou relay self-hosted, ferramentas por sessão, controle explícito do dono. Nada em segundo plano — sem daemon, sem auto-start. Fechar o app ou **STOP ALL** derruba túnel, tokens e processos filhos.
 
@@ -38,7 +42,7 @@ Atalho de pânico: `Ctrl+Alt+Shift+K` → **STOP ALL**.
 | Claude (web) | Testado |
 | Gemini (web) | Testado |
 | Grok (web) | Testado |
-| ChatGPT (web) | Não suportado até validar |
+| ChatGPT (web) | Não suportado |
 
 Detalhes: [docs/connectors.md](docs/connectors.md).
 
@@ -48,7 +52,7 @@ Detalhes: [docs/connectors.md](docs/connectors.md).
 - Tools nativas de arquivo/shell/git/teste + modo compacto ([docs/tools.md](docs/tools.md))
 - DLP na saída, staging Git opcional, agregação MCP com pin de schema
 - TTL padrão **30 minutos** no core; sem limite só com flag explícita
-- Rate limit de POST MCP (por token e por IP)
+- **STOP ALL** (`Ctrl+Alt+Shift+K`) derruba túnel, tokens e processos filhos
 
 Arquitetura: [docs/architecture.md](docs/architecture.md).
 

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#000000"/>
+  <g fill="none" stroke="#ffffff" stroke-width="10">
+    <rect x="565" y="90" width="150" height="220" rx="6"/>
+    <line x1="565" y1="90" x2="640" y2="130"/>
+    <line x1="715" y1="90" x2="640" y2="130"/>
+    <line x1="640" y1="130" x2="640" y2="310"/>
+  </g>
+  <circle cx="685" cy="210" r="9" fill="#ffffff"/>
+  <text x="640" y="420" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="84" font-weight="700" fill="#ffffff">DeskDoor</text>
+  <text x="640" y="490" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="36" fill="#cccccc">Close the door, everything stops.</text>
+  <text x="640" y="560" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#888888">Windows build unsigned — verify the SHA-256</text>
+</svg>
