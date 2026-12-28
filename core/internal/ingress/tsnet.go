@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,6 +120,27 @@ func (t *TsnetIngress) Hostname() string {
 	return t.hostname
 }
 
+// validTailscaleAuthURL aceita só https em host da Tailscale
+// (login.tailscale.com e subdomínios). Sem userinfo, sem porta
+// estranha, sem espaço/controle (DD-16).
+func validTailscaleAuthURL(raw string) bool {
+	if raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, " \t\r\n\x00") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "tailscale.com" && !strings.HasSuffix(host, ".tailscale.com") {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	return true
+}
+
 func (t *TsnetIngress) HasSavedState() bool {
 	return hasAuthenticatedStateFile(filepath.Join(t.stateDir, "tailscaled.state"))
 }
@@ -201,6 +223,14 @@ func (t *TsnetIngress) Authenticate(ctx context.Context, authKey string) error {
 			return errors.New(*n.ErrMessage)
 		}
 		if n.BrowseToURL != nil && *n.BrowseToURL != "" && *n.BrowseToURL != lastAuthURL {
+			if !validTailscaleAuthURL(*n.BrowseToURL) {
+				// DD-16: a URL vira link clicável na UI; só https
+				// de host Tailscale atravessa. Outra coisa é erro
+				// com próximo passo, nunca link.
+				msg := "URL de autenticação inesperada recebida do nó Tailscale (esperado https://login.tailscale.com). Próximo passo: tente autenticar de novo; se repetir, clique em \"Criar novo nó\""
+				t.setError("AUTH_URL_INVALID", msg)
+				return errors.New(msg)
+			}
 			lastAuthURL = *n.BrowseToURL
 			t.emitStatus(ipc.IngressStatusPayload{
 				Status:  ipc.IngressConnecting,
@@ -731,7 +761,7 @@ func waitForNodeReady(
 		case <-ctx.Done():
 			return nil, &IngressError{
 				Code:    "FUNNEL_TIMEOUT",
-				Message: "Timeout conectando o nó à Tailnet. Próximo passo: verifique sua conexão com a internet e, se o nó foi apagado no Tailscale, clique em \"Criar novo nó\".",
+				Message: "Timeout conectando o nó à Tailnet. Próximo passo: verifique sua conexão com a internet e, se o nó foi apagado no Tailscale, clique em \"Criar novo nó\"",
 				Err:     ctx.Err(),
 			}
 
@@ -739,7 +769,7 @@ func waitForNodeReady(
 			if staleKind == "machine_auth" {
 				return nil, &IngressError{
 					Code:    "NODE_NEEDS_MACHINE_AUTH",
-					Message: "Nó aguardando aprovação de dispositivo no console do Tailscale. Próximo passo: aprove este nó na lista Machines do Tailscale ou clique em \"Criar novo nó\".",
+					Message: "Nó aguardando aprovação de dispositivo no console do Tailscale. Próximo passo: aprove este nó na lista Machines do Tailscale ou clique em \"Criar novo nó\"",
 				}
 			}
 			return nil, &IngressError{
@@ -751,14 +781,14 @@ func waitForNodeReady(
 			if !ok {
 				return nil, &IngressError{
 					Code:    "FUNNEL_TIMEOUT",
-					Message: "Conexão de controle com a Tailnet encerrada antes do nó ficar pronto. Próximo passo: tente novamente ou clique em \"Criar novo nó\".",
+					Message: "Conexão de controle com a Tailnet encerrada antes do nó ficar pronto. Próximo passo: tente novamente ou clique em \"Criar novo nó\"",
 				}
 			}
 			if ev.err != nil {
 				if errors.Is(ev.err, context.DeadlineExceeded) {
 					return nil, &IngressError{
 						Code:    "FUNNEL_TIMEOUT",
-						Message: "Timeout conectando o nó à Tailnet. Próximo passo: verifique sua conexão com a internet e, se o nó foi apagado no Tailscale, clique em \"Criar novo nó\".",
+						Message: "Timeout conectando o nó à Tailnet. Próximo passo: verifique sua conexão com a internet e, se o nó foi apagado no Tailscale, clique em \"Criar novo nó\"",
 						Err:     ev.err,
 					}
 				}
@@ -768,7 +798,7 @@ func waitForNodeReady(
 			if n.ErrMessage != nil && strings.TrimSpace(*n.ErrMessage) != "" {
 				return nil, &IngressError{
 					Code:    "TSNET_BACKEND_ERROR",
-					Message: fmt.Sprintf("Erro no nó Tailscale: %s. Próximo passo: se o nó foi revogado ou removido, clique em \"Criar novo nó\".", strings.TrimSpace(*n.ErrMessage)),
+					Message: fmt.Sprintf("Erro no nó Tailscale: %s. Próximo passo: se o nó foi revogado ou removido, clique em \"Criar novo nó\"", strings.TrimSpace(*n.ErrMessage)),
 				}
 			}
 			if hasSavedState && n.BrowseToURL != nil && strings.TrimSpace(*n.BrowseToURL) != "" {
@@ -933,7 +963,7 @@ func classifyFunnelErr(err error) (string, string) {
 	case strings.Contains(low, "funnel"):
 		return "FUNNEL_ACL_DENIED", fmt.Sprintf("Funnel indisponível na Tailnet (%s). Próximo passo: confirme que nodeAttrs funnel está liberado na ACL e HTTPS está ativo na aba DNS do Tailscale.", msg)
 	case strings.Contains(low, "deadline") || strings.Contains(low, "timeout"):
-		return "FUNNEL_TIMEOUT", "Timeout conectando ao Funnel/emitindo certificado TLS. Próximo passo: confirme MagicDNS e HTTPS na Tailnet; se o nó foi removido no Tailscale, clique em \"Criar novo nó\"."
+		return "FUNNEL_TIMEOUT", "Timeout conectando ao Funnel/emitindo certificado TLS. Próximo passo: confirme MagicDNS e HTTPS na Tailnet; se o nó foi removido no Tailscale, clique em \"Criar novo nó\""
 	default:
 		return "FUNNEL_ERROR", fmt.Sprintf("Falha no Funnel: %s. Próximo passo: verifique a conexão e o status do nó no console do Tailscale (ou clique em \"Criar novo nó\").", msg)
 	}

@@ -17,7 +17,7 @@ Local [MCP](https://modelcontextprotocol.io/) gateway for your PC: embedded Tail
 ![How DeskDoor works](assets/how.svg)
 
 > [!WARNING]
-> **Unsigned build:** `DeskDoor-Setup.exe` has no Authenticode signature yet. Windows SmartScreen will warn. Verify the published SHA-256 before running. **Auto-updates are not enabled** in current builds.
+> **Unsigned build:** `DeskDoor-Setup.exe` has no Authenticode signature yet. Windows SmartScreen will warn. Verify the published SHA-256 before running. From v0.1.2, **signed auto-updates are on, with your approval** — nothing downloads or installs without your click (see FAQ).
 
 ## Security in one paragraph
 
@@ -66,13 +66,14 @@ Architecture: [docs/architecture.md](docs/architecture.md).
 
 **Is there a hosted DeskDoor relay?** No.
 
-**Are auto-updates on?** No.
+**Are auto-updates on?** From v0.1.2, yes — with your approval.
 
-Not enabled in current builds. The maintainer Ed25519 public key is
-embedded in the core, but the signed manifest is not hosted yet
-(manifest URL still a placeholder), so the updater stays fail-closed;
-until then, download new versions manually and verify the SHA-256.
-See [docs/RELEASING.md](docs/RELEASING.md).
+The core checks the signed manifest (`signed.json`) attached to the
+latest GitHub release and verifies its Ed25519 signature against the
+maintainer public key embedded in the core. Nothing downloads without
+explicit approval, the downloaded Setup is verified by size + SHA-256,
+and the installer is never auto-executed. Builds 0.1.0/0.1.1 have no
+manifest URL and update manually. See [docs/RELEASING.md](docs/RELEASING.md).
 
 **Windows only?** Core builds for Windows and Linux; primary desktop/installer path is Windows. Linux desktop acceptance is still open on the roadmap.
 

@@ -182,10 +182,20 @@ func IsProtectedWithConfig(canonicalPath, configDir, tsnetDir string) bool {
 		base = base[:i]
 	}
 	base = strings.TrimRight(base, ". ")
-	if base == ".env" || strings.HasPrefix(base, ".env.") ||
-		strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") ||
-		base == "id_rsa" || base == "id_ed25519" || base == ".npmrc" || base == ".netrc" {
+	if isProtectedBaseName(base) {
 		return true
+	}
+	// Arquivos de credencial identificados pelo caminho, não só pelo
+	// nome (DD-17): cargo, containers, gcloud.
+	slash := strings.ToLower(strings.ReplaceAll(canonicalPath, "\\", "/"))
+	for _, suffix := range []string{
+		"/.cargo/credentials", "/.cargo/credentials.toml",
+		"/containers/auth.json", "/.config/gcloud/credentials.db",
+		"/.docker/config.json",
+	} {
+		if strings.HasSuffix(slash, suffix) {
+			return true
+		}
 	}
 
 	for _, dir := range platformProtectedPaths() {
@@ -194,6 +204,29 @@ func IsProtectedWithConfig(canonicalPath, configDir, tsnetDir string) bool {
 				return true
 			}
 		} else if IsWithin(dir, canonicalPath) {
+			return true
+		}
+	}
+	return false
+}
+
+// isProtectedBaseName casa nomes de arquivo de segredo em qualquer
+// pasta (DD-17). Chave privada SSH é id_* sem .pub; certificado/
+// keystore por extensão.
+func isProtectedBaseName(base string) bool {
+	switch base {
+	case ".env", ".npmrc", ".netrc", ".pypirc", ".git-credentials",
+		".vault-token", ".pgpass", ".boto", ".s3cfg", ".dockercfg":
+		return true
+	}
+	if strings.HasPrefix(base, ".env.") {
+		return true
+	}
+	if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {
+		return true
+	}
+	for _, ext := range []string{".pem", ".key", ".ppk", ".p12", ".pfx", ".keystore", ".jks"} {
+		if strings.HasSuffix(base, ext) {
 			return true
 		}
 	}
@@ -219,6 +252,14 @@ func commonHomeProtected() []string {
 		filepath.Join(home, ".config", "op"),
 		filepath.Join(home, ".npmrc"),
 		filepath.Join(home, ".config", "npm"),
+		filepath.Join(home, ".git-credentials"),
+		filepath.Join(home, ".pypirc"),
+		filepath.Join(home, ".vault-token"),
+		filepath.Join(home, ".pgpass"),
+		filepath.Join(home, ".cargo", "credentials"),
+		filepath.Join(home, ".cargo", "credentials.toml"),
+		filepath.Join(home, ".config", "containers"),
+		filepath.Join(home, ".password-store"),
 	}
 }
 

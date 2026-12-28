@@ -222,6 +222,9 @@ func main() {
 		OnRemoved: func(sessionID, reason string, remaining int) {
 			removeSessionMux(sessionID)
 			approvals.CancelSession(sessionID)
+			if mcpServer != nil {
+				mcpServer.KillSessionProcs(sessionID)
+			}
 			_ = emitter.Emit("session.removed", ipc.SessionRemovedPayload{
 				SessionID: sessionID,
 				Reason:    reason,

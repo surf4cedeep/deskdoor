@@ -294,7 +294,7 @@ const PT_MESSAGES: Messages = {
   hotkeyArmedTitle: (label) => `Atalho global armado: ${label}`,
   hotkeyFallbackTitle: "Atalho local Ctrl+Alt+Shift+K ativo na janela",
   connectTitle: "Conectar nó",
-  embeddedVersionTag: "v0.1.1 · EMBUTIDO",
+  embeddedVersionTag: "v0.1.2 · EMBUTIDO",
   connectDesc:
     "O nó roda embutido direto no aplicativo, sem daemon em segundo plano — nada liga ou aceita conexões sozinho.",
   endpointLabel: "Endpoint",
@@ -602,7 +602,7 @@ const EN_MESSAGES: Messages = {
   hotkeyArmedTitle: (label) => `Global shortcut armed: ${label}`,
   hotkeyFallbackTitle: "Local Ctrl+Alt+Shift+K shortcut active in window",
   connectTitle: "Connect node",
-  embeddedVersionTag: "v0.1.1 · EMBEDDED",
+  embeddedVersionTag: "v0.1.2 · EMBEDDED",
   connectDesc:
     "The node runs embedded directly inside the app with no background daemon — nothing starts or accepts connections on its own.",
   endpointLabel: "Endpoint",

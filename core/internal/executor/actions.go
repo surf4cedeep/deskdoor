@@ -59,7 +59,7 @@ func matchSegs(pat, name []string) bool {
 }
 
 func loadGitignore(root string) []string {
-	b, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	b, err := readFileCapped(filepath.Join(root, ".gitignore"), 1024*1024)
 	if err != nil {
 		return nil
 	}
@@ -193,7 +193,7 @@ func PreparePatch(files []PatchFile) (*PatchPlan, error) {
 		if err != nil {
 			return nil, fmt.Errorf("fs_patch exige arquivo existente %s: %w", f.Path, err)
 		}
-		prev, err := os.ReadFile(f.Path)
+		prev, err := readFileCapped(f.Path, MaxPrepareBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -279,7 +279,7 @@ func PrepareManage(op, p, dest string, overwrite bool) (*ManagePlan, error) {
 			if info.Size() > 20*1024*1024 {
 				return nil, errors.New("arquivo acima de 20 MB: delete sem snapshot recusado")
 			}
-			plan.Prev, err = os.ReadFile(p)
+			plan.Prev, err = readFileCapped(p, MaxPrepareBytes)
 			if err != nil {
 				return nil, err
 			}
@@ -297,7 +297,7 @@ func PrepareManage(op, p, dest string, overwrite bool) (*ManagePlan, error) {
 				return nil, errors.New("overwrite só entre arquivos")
 			}
 			plan.DestHad = true
-			plan.DestPrev, err = os.ReadFile(dest)
+			plan.DestPrev, err = readFileCapped(dest, MaxPrepareBytes)
 			if err != nil {
 				return nil, err
 			}
@@ -306,7 +306,7 @@ func PrepareManage(op, p, dest string, overwrite bool) (*ManagePlan, error) {
 			if info.Size() > 20*1024*1024 {
 				return nil, errors.New("arquivo acima de 20 MB: move sem snapshot recusado")
 			}
-			plan.Prev, err = os.ReadFile(p)
+			plan.Prev, err = readFileCapped(p, MaxPrepareBytes)
 			if err != nil {
 				return nil, err
 			}
@@ -372,12 +372,9 @@ const maxImageBytes = 512 * 1024
 const maxImageDim = 1280
 
 func FSReadImage(p string) (ImageResult, error) {
-	raw, err := os.ReadFile(p)
+	raw, err := readFileCapped(p, 32*1024*1024)
 	if err != nil {
 		return ImageResult{}, err
-	}
-	if len(raw) > 32*1024*1024 {
-		return ImageResult{}, errors.New("imagem acima de 32 MB recusada")
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
@@ -476,4 +473,3 @@ func resizeBilinear(src image.Image, nw, nh int) image.Image {
 	}
 	return dst
 }
-

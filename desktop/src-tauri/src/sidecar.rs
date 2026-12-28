@@ -144,18 +144,23 @@ fn resolve_sidecar_path() -> Result<PathBuf, String> {
         return Ok(bundled);
     }
 
-    // Fallback para execução direta de cargo build a partir de target/<profile>/
-    let triple_bin = if cfg!(target_os = "windows") {
-        "deskdoor-core-x86_64-pc-windows-msvc.exe"
-    } else {
-        "deskdoor-core-x86_64-unknown-linux-gnu"
-    };
-    for candidate in [
-        dir.join(triple_bin),
-        dir.join("../../binaries").join(triple_bin),
-    ] {
-        if candidate.exists() {
-            return Ok(candidate);
+    // Fallback só em build debug (cargo/tauri dev): em release, o
+    // sidecar é o bundled ao lado do exe e nada mais — caminho
+    // relativo gravável não pode trocar o core (DD-16).
+    #[cfg(debug_assertions)]
+    {
+        let triple_bin = if cfg!(target_os = "windows") {
+            "deskdoor-core-x86_64-pc-windows-msvc.exe"
+        } else {
+            "deskdoor-core-x86_64-unknown-linux-gnu"
+        };
+        for candidate in [
+            dir.join(triple_bin),
+            dir.join("../../binaries").join(triple_bin),
+        ] {
+            if candidate.exists() {
+                return Ok(candidate);
+            }
         }
     }
 

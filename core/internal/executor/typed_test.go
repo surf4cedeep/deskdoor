@@ -2,11 +2,14 @@ package executor
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFSSearchFindsMatchesAndSkipsProtected(t *testing.T) {
@@ -38,7 +41,6 @@ func TestGitReadStatusLogAndRejectsFlagInjection(t *testing.T) {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		configureTypedCmd(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v (%s)", args, err, string(out))
 		}
@@ -116,7 +118,6 @@ func TestGitReadIgnoresHostileConfig(t *testing.T) {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		configureTypedCmd(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v (%s)", args, err, string(out))
 		}
@@ -148,5 +149,121 @@ func TestGitReadIgnoresHostileConfig(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("config hostil foi executada por git_read (marker existe, err=%v)", err)
+	}
+}
+
+// TestTypedHelperProcess é o pai/neto do teste de kill abaixo: o
+// próprio binário de teste re-executado, sem shell nem PowerShell
+// frio no caminho (spawn em milissegundos, determinístico no CI).
+// O neto herda stdout/stderr do pai, então segura o pipe de saída
+// igual a um neto real de test/check runner. Sem o marcador
+// "typed-helper" nos args, é um teste comum que não faz nada.
+func TestTypedHelperProcess(t *testing.T) {
+	args := os.Args
+	i := 0
+	for i < len(args) && args[i] != "--" {
+		i++
+	}
+	if i+3 >= len(args) || args[i+1] != "typed-helper" {
+		return
+	}
+	mode, pidFile := args[i+2], args[i+3]
+	switch mode {
+	case "grandchild":
+		time.Sleep(30 * time.Second)
+	case "parent-wait", "parent-exit":
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(self, "-test.run=^TestTypedHelperProcess$", "--", "typed-helper", "grandchild", pidFile)
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if mode == "parent-wait" {
+			_ = cmd.Wait()
+		}
+	}
+}
+
+// DD-12: timeout/cancel do runner tipado mata a árvore inteira e
+// retorna no teto — neto longevo não sobrevive órfão nem segura o
+// pipe de saída bloqueando o retorno além do timeout.
+func TestTypedRunnerKillsGrandchildTree(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"timeout", "cancel", "normal-exit"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			pidFile := filepath.Join(dir, "grandchild.pid")
+			helperMode := "parent-wait"
+			if mode == "normal-exit" {
+				helperMode = "parent-exit"
+			}
+			args := []string{"-test.run=^TestTypedHelperProcess$", "--", "typed-helper", helperMode, pidFile}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			timeout := 30 * time.Second
+			elapsedCap := 10 * time.Second
+			switch mode {
+			case "timeout":
+				timeout = typedKillTimeout
+				elapsedCap = typedKillTimeout + 5*time.Second
+			case "cancel":
+				go func() {
+					// Cancela só depois que o neto existe.
+					for i := 0; i < 200; i++ {
+						if _, err := os.Stat(pidFile); err == nil {
+							break
+						}
+						time.Sleep(50 * time.Millisecond)
+					}
+					cancel()
+				}()
+			}
+
+			start := time.Now()
+			res, err := runDirectBinary(ctx, dir, self, args, timeout)
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("runDirectBinary: %v", err)
+			}
+			if elapsed > elapsedCap {
+				t.Fatalf("retorno estourou o teto: %v (res=%+v)", elapsed, res)
+			}
+			if mode == "timeout" && !res.TimedOut {
+				t.Fatalf("esperava timed_out, obteve %+v", res)
+			}
+			if mode == "cancel" && res.ExitCode != -1 {
+				t.Fatalf("esperava exit -1 no cancel, obteve %+v", res)
+			}
+			if mode == "normal-exit" && res.ExitCode != 0 {
+				t.Fatalf("saída normal com neto no pipe: exit=%d res=%+v", res.ExitCode, res)
+			}
+
+			raw, err := os.ReadFile(pidFile)
+			if err != nil {
+				t.Fatalf("neto não registrou PID: %v", err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err != nil || pid <= 0 {
+				t.Fatalf("PID do neto inválido %q: %v", raw, err)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for isProcessAlive(pid) && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+			}
+			if isProcessAlive(pid) {
+				t.Fatalf("neto %d sobreviveu ao %s do runner tipado", pid, mode)
+			}
+		})
 	}
 }

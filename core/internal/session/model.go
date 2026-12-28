@@ -53,6 +53,7 @@ type Session struct {
 	stagingClose   func()
 
 	activeCancels map[string]context.CancelFunc
+	dead          bool // sessão encerrada: TrackExec tardio cancela na hora
 
 	undoOrder []string
 	undoMap   map[string]*FileSnapshot
@@ -225,8 +226,16 @@ func (s *Session) IncRejected() {
 
 func (s *Session) TrackExec(execID string, cancel context.CancelFunc) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	if s.dead {
+		// A sessão morreu entre a autorização e o registro (DD-12):
+		// sem isto o cancel nunca seria chamado e o processo
+		// sobreviveria ao fim da sessão.
+		s.mu.Unlock()
+		cancel()
+		return
+	}
 	s.activeCancels[execID] = cancel
+	s.mu.Unlock()
 }
 
 func (s *Session) UntrackExec(execID string) {
@@ -237,6 +246,7 @@ func (s *Session) UntrackExec(execID string) {
 
 func (s *Session) CancelAllExecs() {
 	s.mu.Lock()
+	s.dead = true
 	cancels := make([]context.CancelFunc, 0, len(s.activeCancels))
 	for id, fn := range s.activeCancels {
 		cancels = append(cancels, fn)

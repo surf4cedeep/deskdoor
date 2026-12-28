@@ -218,3 +218,40 @@ func TestToolsCallSSECancelDuringApprovalDoesNotExecute(t *testing.T) {
 		t.Fatal("Decide tardio devia retornar erro de aprovação expirada")
 	}
 }
+
+// DD-15: teto de streams SSE simultâneos por token; acima dele, 429.
+func TestSSEStreamCapPerToken(t *testing.T) {
+	fx := newProgressFixture(t)
+	var bodies []io.Closer
+	defer func() {
+		for _, b := range bodies {
+			_ = b.Close()
+		}
+	}()
+	open := func() *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, fx.url, nil)
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("Mcp-Session-Id", "sess-test")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET SSE: %v", err)
+		}
+		bodies = append(bodies, resp.Body)
+		return resp
+	}
+	for i := 0; i < maxSSEPerToken; i++ {
+		resp := open()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("stream %d: HTTP %d, esperava 200", i, resp.StatusCode)
+		}
+		// Lê o ": connected" para garantir que o stream abriu.
+		line, err := bufio.NewReader(resp.Body).ReadString('\n')
+		if err != nil || !strings.Contains(line, "connected") {
+			t.Fatalf("stream %d sem connected: %q %v", i, line, err)
+		}
+	}
+	resp := open()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("stream acima do teto: HTTP %d, esperava 429", resp.StatusCode)
+	}
+}

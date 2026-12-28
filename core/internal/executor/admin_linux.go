@@ -32,8 +32,13 @@ func (v *AdminVault) Unlock(ctx context.Context, password string) (ipc.AdminStat
 	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
+	sudoPath, err := resolveSudoPath()
+	if err != nil {
+		return v.Status(), err
+	}
+
 	// 1. Tenta NOPASSWD antes de exigir senha.
-	if err := exec.CommandContext(checkCtx, "sudo", "-n", "true").Run(); err == nil {
+	if err := exec.CommandContext(checkCtx, sudoPath, "-n", "true").Run(); err == nil {
 		v.mu.Lock()
 		zeroBytes(v.sudoPass)
 		v.sudoPass = nil
@@ -51,7 +56,7 @@ func (v *AdminVault) Unlock(ctx context.Context, password string) (ipc.AdminStat
 	buf := append([]byte(password), '\n')
 	defer zeroBytes(buf)
 
-	cmd := exec.CommandContext(checkCtx, "sudo", "-k", "-S", "-p", "", "true")
+	cmd := exec.CommandContext(checkCtx, sudoPath, "-k", "-S", "-p", "", "true")
 	cmd.Stdin = bytes.NewReader(buf)
 	if err := cmd.Run(); err != nil {
 		return v.Status(), errors.New("senha sudo incorreta ou usuário sem permissão sudo")

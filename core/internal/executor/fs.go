@@ -17,7 +17,40 @@ const (
 	MaxListEntries = 500
 	MaxReadBytes   = 128 * 1024 // 128 KB
 	DefaultMaxLine = 300
+	// MaxPrepareBytes é o teto de arquivo para preparar escrita/
+	// patch/manage (DD-14), conferido ANTES de ler: sem ele um
+	// arquivo de GB ia inteiro para a RAM no preparo, antes de
+	// qualquer aprovação. Casa com o teto de undo da sessão.
+	MaxPrepareBytes = 20 * 1024 * 1024
 )
+
+// readFileCapped lê no máximo max bytes, recusando antes pelo tamanho
+// (stat) e durante a leitura (arquivo que cresce entre stat e read).
+func readFileCapped(path string, max int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("%s é um diretório", path)
+	}
+	if info.Size() > max {
+		return nil, fmt.Errorf("arquivo acima de %d MB recusado: %s", max/(1024*1024), path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("arquivo acima de %d MB recusado: %s", max/(1024*1024), path)
+	}
+	return b, nil
+}
 
 type ListEntry struct {
 	Path  string `json:"path"`
@@ -168,10 +201,14 @@ func PrepareWrite(path, mode, content, oldText string) (*WritePlan, error) {
 	var prev []byte
 	fileMode := fs.FileMode(0644)
 
+	if len(content) > MaxPrepareBytes || len(oldText) > MaxPrepareBytes {
+		return nil, fmt.Errorf("conteúdo acima de %d MB recusado em fs_write", MaxPrepareBytes/(1024*1024))
+	}
 	if info, err := os.Stat(path); err == nil {
 		existed = true
 		fileMode = info.Mode().Perm()
-		prev, err = os.ReadFile(path)
+		// DD-14: teto conferido antes de ler o arquivo inteiro.
+		prev, err = readFileCapped(path, MaxPrepareBytes)
 		if err != nil {
 			return nil, err
 		}

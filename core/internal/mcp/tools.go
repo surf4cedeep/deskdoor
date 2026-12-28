@@ -486,6 +486,12 @@ func (s *Server) handleUpstreamTool(
 			Arguments:         argsPreview,
 			Irreversible:      true,
 		})
+		if ctx.Err() != nil {
+			// DD-15: aprovação após o deadline não executa.
+			sess.IncRejected()
+			s.notifySession(sess)
+			return toolErr("aprovação após o deadline da chamada; nada foi executado")
+		}
 		if outcome.Resolution != ipc.ResolutionAllowOnce {
 			sess.IncRejected()
 			s.notifySession(sess)
@@ -1325,6 +1331,11 @@ func (s *Server) authorizeCustomBin(
 	targetPath, cwd, command, summary, diff string,
 	customBin bool,
 ) bool {
+	if ctx.Err() != nil {
+		// Chamada já venceu (ex.: deadline do relay, DD-15):
+		// nada executa, nem pelo caminho automático.
+		return false
+	}
 	eval := policy.Evaluate(policy.EvalRequest{
 		Session:   sess,
 		Tool:      tool,
@@ -1362,6 +1373,19 @@ func (s *Server) authorizeCustomBin(
 			SuggestedPattern: eval.SuggestedPattern,
 		})
 
+		if ctx.Err() != nil {
+			// Aprovação chegou depois do deadline da chamada
+			// (DD-15): o cliente já viu timeout; executar agora
+			// duplicaria o efeito. Sem efeito, nem pattern salvo.
+			sess.IncRejected()
+			s.notifySession(sess)
+			s.emitEntry(ipc.StreamEntryPayload{
+				ID: entryID, SessionID: sess.ID, Kind: "tool", Status: "denied",
+				Tool: &tool, Summary: summary, CWD: cwd, Command: command, Path: targetPath,
+				Stderr: "aprovação após o deadline da chamada; nada foi executado",
+			})
+			return false
+		}
 		switch outcome.Resolution {
 		case ipc.ResolutionAllowOnce:
 			return true

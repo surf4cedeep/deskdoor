@@ -7,13 +7,23 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"time"
 
 	"deskdoor/core/internal/ipc"
 )
+
+// fallbackRemoteAddr é o endereço usado quando o relay não informa o
+// IP real (relay antigo ou RemoteAddr inválido no protocolo). É um
+// fallback consciente (DD-05): nesse caso os buckets de rate limit
+// por IP do core colapsam num só, como antes — nunca um header
+// forjável decide isso.
+const fallbackRemoteAddr = "192.0.2.1:1234"
+
+// maxConcurrentDispatch limita chamadas simultâneas despachadas ao
+// core, mesmo contra um relay sem teto de pendentes (DD-03/DD-15).
+const maxConcurrentDispatch = 32
 
 // Client conecta o deskdoor-core a um servidor Relay zero-config sob demanda (só quando há sessão).
 type Client struct {
@@ -27,6 +37,7 @@ type Client struct {
 	secret    string
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
+	sem       chan struct{}
 }
 
 func NewClient(relayURL string, onStatus func(ipc.IngressStatusPayload)) (*Client, error) {
@@ -39,6 +50,7 @@ func NewClient(relayURL string, onStatus func(ipc.IngressStatusPayload)) (*Clien
 		onStatus: onStatus,
 		httpCli:  &http.Client{Timeout: 35 * time.Second},
 		status:   ipc.IngressOffline,
+		sem:      make(chan struct{}, maxConcurrentDispatch),
 	}, nil
 }
 
@@ -177,35 +189,149 @@ func (c *Client) pollLoop(ctx context.Context, relayURL, id, secret string, hand
 	}
 }
 
+// captureWriter é o ResponseWriter em memória do dispatch. Substitui
+// httptest.Recorder em produção (DD-05) e capa o corpo no limite do
+// relay em vez de crescer sem teto.
+type captureWriter struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (w *captureWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = http.Header{}
+	}
+	return w.header
+}
+
+func (w *captureWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+}
+
+func (w *captureWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	if rem := MaxRelayBodyBytes - w.body.Len(); rem > 0 {
+		if len(p) > rem {
+			w.body.Write(p[:rem])
+		} else {
+			w.body.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+// Flush é no-op: o relay é request/response, progresso SSE do core
+// vai bufferizado no corpo final (e o deadline cancela a espera).
+func (w *captureWriter) Flush() {}
+
+// callDeadline resolve o prazo da chamada (DD-15): o deadline do
+// servidor, clampado a no máximo MaxCallTimeout a partir de agora;
+// sem deadline no protocolo (relay antigo), MaxCallTimeout.
+func callDeadline(fReq ForwardedRequest, now time.Time) time.Time {
+	if fReq.DeadlineUnixMilli > 0 {
+		d := time.UnixMilli(fReq.DeadlineUnixMilli)
+		if d.After(now.Add(MaxCallTimeout)) {
+			return now.Add(MaxCallTimeout)
+		}
+		return d
+	}
+	return now.Add(MaxCallTimeout)
+}
+
 func (c *Client) dispatchOne(ctx context.Context, relayURL, id, secret string, handler http.Handler, fReq ForwardedRequest) {
+	respond := func(status int, body string) {
+		fResp := ForwardedResponse{
+			StatusCode: status,
+			Headers:    map[string][]string{"Content-Type": {"text/plain; charset=utf-8"}},
+			Body:       []byte(body),
+		}
+		c.postResponse(ctx, relayURL, id, secret, fReq.ID, fResp)
+	}
+
+	// DD-15: stream SSE não atravessa o relay; 405 faz o cliente
+	// MCP cair para POST em vez de pendurar num buffer.
+	if IsSSEStreamRequest(fReq.Method, headerValue(fReq.Headers, "Accept")) {
+		respond(http.StatusMethodNotAllowed, "Method Not Allowed: relay does not carry SSE streams; use POST\n")
+		return
+	}
+
+	deadline := callDeadline(fReq, time.Now())
+	if !deadline.After(time.Now()) {
+		// Já venceu no caminho: não despacha, zero efeito no core.
+		respond(http.StatusGatewayTimeout, "relay timeout\n")
+		return
+	}
+
+	select {
+	case c.sem <- struct{}{}:
+		defer func() { <-c.sem }()
+	default:
+		respond(http.StatusTooManyRequests, "relay pending limit reached\n")
+		return
+	}
+
+	// DD-15: o contexto da chamada vence junto com o relay. É ele
+	// que cancela a aprovação pendente e a execução no core —
+	// aprovar depois do timeout não executa mais nada.
+	callCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+
 	target := fReq.Path
 	if fReq.Query != "" {
 		target += "?" + fReq.Query
 	}
-	localReq := httptest.NewRequest(fReq.Method, target, bytes.NewReader(fReq.Body)).WithContext(ctx)
+	localReq, err := http.NewRequestWithContext(callCtx, fReq.Method, target, bytes.NewReader(fReq.Body))
+	if err != nil {
+		respond(http.StatusBadRequest, "bad forwarded request\n")
+		return
+	}
+	localReq.Host = "deskdoor-relay"
+	// DD-05: IP real do protocolo, validado; header forjável nunca.
+	if addr, ok := ValidateRemoteAddr(fReq.RemoteAddr); ok {
+		localReq.RemoteAddr = addr
+	} else {
+		localReq.RemoteAddr = fallbackRemoteAddr
+	}
 	for k, vals := range fReq.Headers {
 		for _, v := range vals {
 			localReq.Header.Add(k, v)
 		}
 	}
+	StripForwardedHeaders(localReq.Header)
 
-	rec := httptest.NewRecorder()
+	rec := &captureWriter{}
 	handler.ServeHTTP(rec, localReq)
-	localResp := rec.Result()
-	respBody, _ := io.ReadAll(io.LimitReader(localResp.Body, MaxRelayBodyBytes))
-	_ = localResp.Body.Close()
-
-	fResp := ForwardedResponse{
-		StatusCode: localResp.StatusCode,
-		Headers:    localResp.Header,
-		Body:       respBody,
+	status := rec.status
+	if status == 0 {
+		status = http.StatusOK
 	}
+	c.postResponse(ctx, relayURL, id, secret, fReq.ID, ForwardedResponse{
+		StatusCode: status,
+		Headers:    rec.Header(),
+		Body:       rec.body.Bytes(),
+	})
+}
+
+func headerValue(h map[string][]string, name string) string {
+	for k, vals := range h {
+		if strings.EqualFold(k, name) && len(vals) > 0 {
+			return vals[0]
+		}
+	}
+	return ""
+}
+
+func (c *Client) postResponse(ctx context.Context, relayURL, id, secret, reqID string, fResp ForwardedResponse) {
 	raw, err := json.Marshal(fResp)
 	if err != nil {
 		return
 	}
-
-	respURL := fmt.Sprintf("%s/v1/tunnels/%s/respond/%s", relayURL, id, fReq.ID)
+	respURL := fmt.Sprintf("%s/v1/tunnels/%s/respond/%s", relayURL, id, reqID)
 	postCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	postReq, err := http.NewRequestWithContext(postCtx, http.MethodPost, respURL, bytes.NewReader(raw))

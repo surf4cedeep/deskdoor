@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,14 +20,15 @@ type pendingCall struct {
 }
 
 type tunnel struct {
-	id       string
-	secret   string
-	lastSeen time.Time
-	reqCh    chan *pendingCall
-	done     chan struct{}
-	mu       sync.Mutex
-	pending  map[string]*pendingCall
-	closed   bool
+	id        string
+	secret    string
+	creatorIP string
+	lastSeen  time.Time
+	reqCh     chan *pendingCall
+	done      chan struct{}
+	mu        sync.Mutex
+	pending   map[string]*pendingCall
+	closed    bool
 }
 
 func (t *tunnel) close() {
@@ -43,6 +46,18 @@ func (t *tunnel) close() {
 	t.mu.Unlock()
 }
 
+// Tetos padrão do relay (DD-03): sem eles, um relay exposto aceitava
+// túneis e chamadas pendentes sem limite (DoS/custo do operador).
+// Não há token de provisionamento: quem opera o relay decide quem
+// sabe a URL dele; os tetos só limitam o estrago anônimo.
+const (
+	DefaultMaxTunnels          = 64
+	DefaultMaxTunnelsPerIP     = 16
+	DefaultMaxPendingPerTunnel = 32
+	DefaultMaxPendingTotal     = 512
+	DefaultCreatePerIPPerMin   = 20
+)
+
 // Server implementa o relay zero-config 100% em RAM (zero disco, zero conta, zero log de payload).
 type Server struct {
 	publicBaseURL string
@@ -50,10 +65,23 @@ type Server struct {
 	callTimeout   time.Duration
 	idleTTL       time.Duration
 
-	mu      sync.RWMutex
-	tunnels map[string]*tunnel
-	stopCh  chan struct{}
-	once    sync.Once
+	maxTunnels          int
+	maxTunnelsPerIP     int
+	maxPendingPerTunnel int
+	maxPendingTotal     int
+	createPerIPPerMin   int
+
+	mu           sync.RWMutex
+	tunnels      map[string]*tunnel
+	createWindow map[string]*createWindow
+	stopCh       chan struct{}
+	once         sync.Once
+	pendingTotal atomic.Int64
+}
+
+type createWindow struct {
+	start time.Time
+	count int
 }
 
 type ServerConfig struct {
@@ -61,28 +89,92 @@ type ServerConfig struct {
 	PollTimeout   time.Duration
 	CallTimeout   time.Duration
 	IdleTTL       time.Duration
+	// Tetos (DD-03); zero = padrão acima.
+	MaxTunnels          int
+	MaxTunnelsPerIP     int
+	MaxPendingPerTunnel int
+	MaxPendingTotal     int
+	CreatePerIPPerMin   int
 }
 
 func NewServer(cfg ServerConfig) *Server {
 	if cfg.PollTimeout <= 0 {
 		cfg.PollTimeout = 25 * time.Second
 	}
-	if cfg.CallTimeout <= 0 {
-		cfg.CallTimeout = 65 * time.Second
+	// DD-15: nenhuma chamada pelo relay passa de MaxCallTimeout,
+	// nem com config maior — o cliente cancela no core nesse prazo.
+	if cfg.CallTimeout <= 0 || cfg.CallTimeout > MaxCallTimeout {
+		cfg.CallTimeout = MaxCallTimeout
 	}
 	if cfg.IdleTTL <= 0 {
 		cfg.IdleTTL = 90 * time.Second
 	}
+	if cfg.MaxTunnels <= 0 {
+		cfg.MaxTunnels = DefaultMaxTunnels
+	}
+	if cfg.MaxTunnelsPerIP <= 0 {
+		cfg.MaxTunnelsPerIP = DefaultMaxTunnelsPerIP
+	}
+	if cfg.MaxPendingPerTunnel <= 0 {
+		cfg.MaxPendingPerTunnel = DefaultMaxPendingPerTunnel
+	}
+	if cfg.MaxPendingTotal <= 0 {
+		cfg.MaxPendingTotal = DefaultMaxPendingTotal
+	}
+	if cfg.CreatePerIPPerMin <= 0 {
+		cfg.CreatePerIPPerMin = DefaultCreatePerIPPerMin
+	}
 	s := &Server{
-		publicBaseURL: strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
-		pollTimeout:   cfg.PollTimeout,
-		callTimeout:   cfg.CallTimeout,
-		idleTTL:       cfg.IdleTTL,
-		tunnels:       make(map[string]*tunnel),
-		stopCh:        make(chan struct{}),
+		publicBaseURL:       strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
+		pollTimeout:         cfg.PollTimeout,
+		callTimeout:         cfg.CallTimeout,
+		idleTTL:             cfg.IdleTTL,
+		maxTunnels:          cfg.MaxTunnels,
+		maxTunnelsPerIP:     cfg.MaxTunnelsPerIP,
+		maxPendingPerTunnel: cfg.MaxPendingPerTunnel,
+		maxPendingTotal:     cfg.MaxPendingTotal,
+		createPerIPPerMin:   cfg.CreatePerIPPerMin,
+		tunnels:             make(map[string]*tunnel),
+		createWindow:        make(map[string]*createWindow),
+		stopCh:              make(chan struct{}),
 	}
 	go s.reapLoop()
 	return s
+}
+
+// clientIPOf é o IP TCP de quem conectou no relay. X-Forwarded-For
+// nunca é consultado: quem chama pode forjar (DD-05). Atrás de um
+// reverse proxy do próprio operador, o IP visto é o do proxy —
+// fallback consciente, documentado em docs/relay.md.
+func clientIPOf(r *http.Request) string {
+	if addr, ok := ValidateRemoteAddr(r.RemoteAddr); ok {
+		host, _, _ := net.SplitHostPort(addr)
+		return host
+	}
+	return r.RemoteAddr
+}
+
+// allowCreate debita a janela de criação de túneis do IP (DD-03).
+func (s *Server) allowCreate(ip string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.createWindow[ip]
+	if !ok || now.Sub(w.start) >= time.Minute {
+		if len(s.createWindow) >= 10000 {
+			for k, v := range s.createWindow {
+				if now.Sub(v.start) >= time.Minute {
+					delete(s.createWindow, k)
+				}
+			}
+			if len(s.createWindow) >= 10000 {
+				return false
+			}
+		}
+		s.createWindow[ip] = &createWindow{start: now, count: 1}
+		return true
+	}
+	w.count++
+	return w.count <= s.createPerIPPerMin
 }
 
 func (s *Server) Close() {
@@ -114,6 +206,11 @@ func (s *Server) reapLoop() {
 				if expired {
 					t.close()
 					delete(s.tunnels, id)
+				}
+			}
+			for ip, w := range s.createWindow {
+				if now.Sub(w.start) >= time.Minute {
+					delete(s.createWindow, ip)
 				}
 			}
 			s.mu.Unlock()
@@ -149,18 +246,37 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateTunnel(w http.ResponseWriter, r *http.Request) {
+	creatorIP := clientIPOf(r)
+	if !s.allowCreate(creatorIP, time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "rate limit: too many tunnels", http.StatusTooManyRequests)
+		return
+	}
 	id := randHex(12)
 	secret := randHex(24)
 	t := &tunnel{
-		id:       id,
-		secret:   secret,
-		lastSeen: time.Now(),
-		reqCh:    make(chan *pendingCall, 16),
-		done:     make(chan struct{}),
-		pending:  make(map[string]*pendingCall),
+		id:        id,
+		secret:    secret,
+		creatorIP: creatorIP,
+		lastSeen:  time.Now(),
+		reqCh:     make(chan *pendingCall, s.maxPendingPerTunnel),
+		done:      make(chan struct{}),
+		pending:   make(map[string]*pendingCall),
 	}
 
 	s.mu.Lock()
+	perIP := 0
+	for _, other := range s.tunnels {
+		if other.creatorIP == creatorIP {
+			perIP++
+		}
+	}
+	if len(s.tunnels) >= s.maxTunnels || perIP >= s.maxTunnelsPerIP {
+		s.mu.Unlock()
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "relay tunnel limit reached", http.StatusTooManyRequests)
+		return
+	}
 	s.tunnels[id] = t
 	s.mu.Unlock()
 
@@ -297,6 +413,15 @@ func (s *Server) handlePublicForward(w http.ResponseWriter, r *http.Request, res
 		return
 	}
 
+	// DD-15: stream SSE não atravessa o relay (request/response).
+	// 405 limpo faz o cliente MCP cair para POST; sem isto o GET
+	// ficava pendurado num buffer em memória no cliente do relay.
+	if IsSSEStreamRequest(r.Method, r.Header.Get("Accept")) {
+		w.Header().Set("Allow", "POST, DELETE, OPTIONS, HEAD")
+		http.Error(w, "Method Not Allowed: relay does not carry SSE streams; use POST", http.StatusMethodNotAllowed)
+		return
+	}
+
 	body, err := io.ReadAll(io.LimitReader(r.Body, MaxRelayBodyBytes+1))
 	if err != nil {
 		http.Error(w, "read error", http.StatusBadRequest)
@@ -313,24 +438,52 @@ func (s *Server) handlePublicForward(w http.ResponseWriter, r *http.Request, res
 		copy(cp, vals)
 		hdrs[k] = cp
 	}
+	// DD-05: header de proxy forjável não atravessa; o IP real vai
+	// no campo RemoteAddr, preenchido aqui do TCP.
+	StripForwardedHeaders(http.Header(hdrs))
+	remoteAddr, _ := ValidateRemoteAddr(r.RemoteAddr)
+
+	// DD-15: um único deadline para fila + execução, no máximo
+	// MaxCallTimeout. O mesmo instante vai no protocolo para o
+	// cliente cancelar aprovação/execução no core.
+	deadline := time.Now().Add(s.callTimeout)
+	timer := time.NewTimer(s.callTimeout)
+	defer timer.Stop()
 
 	reqID := randHex(8)
 	p := &pendingCall{
 		req: ForwardedRequest{
-			ID:      reqID,
-			Method:  r.Method,
-			Path:    innerPath,
-			Query:   r.URL.RawQuery,
-			Headers: hdrs,
-			Body:    body,
+			ID:                reqID,
+			Method:            r.Method,
+			Path:              innerPath,
+			Query:             r.URL.RawQuery,
+			Headers:           hdrs,
+			Body:              body,
+			RemoteAddr:        remoteAddr,
+			DeadlineUnixMilli: deadline.UnixMilli(),
 		},
 		respCh: make(chan ForwardedResponse, 1),
 	}
+
+	// DD-03: teto de chamadas pendentes por túnel e no total.
+	if s.pendingTotal.Add(1) > int64(s.maxPendingTotal) {
+		s.pendingTotal.Add(-1)
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "relay pending limit reached", http.StatusTooManyRequests)
+		return
+	}
+	defer s.pendingTotal.Add(-1)
 
 	t.mu.Lock()
 	if t.closed {
 		t.mu.Unlock()
 		http.NotFound(w, r)
+		return
+	}
+	if len(t.pending) >= s.maxPendingPerTunnel {
+		t.mu.Unlock()
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "relay pending limit reached", http.StatusTooManyRequests)
 		return
 	}
 	t.pending[reqID] = p
@@ -351,14 +504,11 @@ func (s *Server) handlePublicForward(w http.ResponseWriter, r *http.Request, res
 	case <-r.Context().Done():
 		cleanupPending()
 		return
-	case <-time.After(10 * time.Second):
+	case <-timer.C:
 		cleanupPending()
-		http.Error(w, "relay queue full", http.StatusBadGateway)
+		http.Error(w, "relay timeout", http.StatusGatewayTimeout)
 		return
 	}
-
-	timer := time.NewTimer(s.callTimeout)
-	defer timer.Stop()
 
 	select {
 	case fResp, ok := <-p.respCh:

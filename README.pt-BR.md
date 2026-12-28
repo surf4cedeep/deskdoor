@@ -17,7 +17,7 @@ Gateway [MCP](https://modelcontextprotocol.io/) local para o seu PC: nó Tailsca
 ![Como o DeskDoor funciona](assets/how.svg)
 
 > [!WARNING]
-> **Build sem assinatura:** o `DeskDoor-Setup.exe` ainda não tem Authenticode. O SmartScreen vai avisar. Confira o SHA-256 publicado antes de rodar. **Atualizações automáticas não estão ativas** nos builds atuais.
+> **Build sem assinatura:** o `DeskDoor-Setup.exe` ainda não tem Authenticode. O SmartScreen vai avisar. Confira o SHA-256 publicado antes de rodar. Da v0.1.2 em diante, **atualização automática assinada está ativa, com a sua aprovação** — nada baixa nem instala sem o seu clique (veja o FAQ).
 
 ## Segurança em um parágrafo
 
@@ -66,13 +66,14 @@ Arquitetura: [docs/architecture.md](docs/architecture.md).
 
 **Existe relay hospedado do DeskDoor?** Não.
 
-**Atualização automática?** Não.
+**Atualização automática?** Da v0.1.2 em diante, sim — com a sua aprovação.
 
-Não ativas nos builds atuais. A chave pública Ed25519 do mantenedor
-está embutida no core, mas o manifesto assinado ainda não está
-hospedado (URL do manifesto ainda é placeholder), então o
-atualizador fica fail-closed; até lá, baixe versões novas
-manualmente e confira o SHA-256. Veja [docs/RELEASING.md](docs/RELEASING.md).
+O core consulta o manifesto assinado (`signed.json`) anexado à release
+mais recente no GitHub e verifica a assinatura Ed25519 contra a chave
+pública do mantenedor embutida no core. Nada baixa sem aprovação
+explícita, o Setup baixado é conferido por tamanho + SHA-256 e o
+instalador nunca é auto-executado. Builds 0.1.0/0.1.1 não têm URL de
+manifesto e atualizam manualmente. Veja [docs/RELEASING.md](docs/RELEASING.md).
 
 **Só Windows?** Core Windows e Linux; caminho principal de desktop/instalador é Windows. Aceitação Linux desktop ainda está no roadmap.
 
