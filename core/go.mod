@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/godbus/dbus/v5 v5.1.1-0.20230522191255-76236955d466
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	tailscale.com v1.78.1
 )
 
