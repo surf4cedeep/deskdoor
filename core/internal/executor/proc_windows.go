@@ -28,7 +28,9 @@ func startPlatformProc(command, cwd string, asAdmin bool, _ *AdminVault, stdout,
 	cmd.Env = CleanEnv()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	// Suspenso até entrar no job: filho spawnado antes da
+	// atribuição nasceria fora da árvore e sobreviveria ao stop.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED}
 
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
@@ -44,9 +46,13 @@ func startPlatformProc(command, cwd string, asAdmin bool, _ *AdminVault, stdout,
 		_ = windows.CloseHandle(job)
 		return nil, nil, err
 	}
-	if procH, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid)); err == nil {
-		_ = windows.AssignProcessToJobObject(job, procH)
-		_ = windows.CloseHandle(procH)
+	// Fail-closed: sem job não há garantia de matar a árvore, e
+	// processo suspenso sem retomada nunca produziria saída.
+	if err := assignToJobAndResume(job, cmd.Process.Pid); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		_ = windows.CloseHandle(job)
+		return nil, nil, err
 	}
 	var closeOnce sync.Once
 	closeJob := func() { closeOnce.Do(func() { _ = windows.CloseHandle(job) }) }

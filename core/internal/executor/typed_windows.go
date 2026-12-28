@@ -51,21 +51,28 @@ func prepareTypedCmd(cmd *exec.Cmd) (afterStart func() error, cleanup func(), er
 		return jobErr
 	}
 	afterStart = func() error {
-		procH, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
-		if err != nil {
-			return fmt.Errorf("abrir processo do runner: %w", err)
-		}
-		assignErr := windows.AssignProcessToJobObject(job, procH)
-		_ = windows.CloseHandle(procH)
-		if assignErr != nil {
-			return fmt.Errorf("atribuir runner ao job object: %w", assignErr)
-		}
-		if err := resumeProcessThreads(uint32(cmd.Process.Pid)); err != nil {
-			return err
-		}
-		return nil
+		return assignToJobAndResume(job, cmd.Process.Pid)
 	}
 	return afterStart, closeJob, nil
+}
+
+// assignToJobAndResume atribui um processo criado com
+// CREATE_SUSPENDED ao job e só então retoma as threads. Sem a
+// suspensão, o processo pode spawnar um filho antes da atribuição
+// (basta o pai ser desescalonado entre Start e Assign) e esse filho
+// nasce fora do job: TerminateJobObject não o alcança e ele fica
+// órfão. Erro aqui é fail-closed no chamador, que mata o PID direto.
+func assignToJobAndResume(job windows.Handle, pid int) error {
+	procH, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
+	if err != nil {
+		return fmt.Errorf("abrir processo para o job object: %w", err)
+	}
+	assignErr := windows.AssignProcessToJobObject(job, procH)
+	_ = windows.CloseHandle(procH)
+	if assignErr != nil {
+		return fmt.Errorf("atribuir processo ao job object: %w", assignErr)
+	}
+	return resumeProcessThreads(uint32(pid))
 }
 
 // resumeProcessThreads resumes every thread of a CREATE_SUSPENDED

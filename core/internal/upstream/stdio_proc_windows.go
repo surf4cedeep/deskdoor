@@ -3,6 +3,8 @@
 package upstream
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"sort"
@@ -76,8 +78,12 @@ func buildCleanEnv(plain map[string]string, secrets map[string][]byte) []string 
 }
 
 func startIsolatedProcess(cmd *exec.Cmd) (*isolatedProc, error) {
+	// Suspenso até entrar no job: um upstream rápido pode spawnar
+	// um neto antes da atribuição (basta o pai ser desescalonado
+	// entre Start e Assign) e esse neto nasceria fora da árvore,
+	// sobrevivendo ao Close como órfão.
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NO_WINDOW,
+		CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED,
 	}
 
 	job, err := windows.CreateJobObject(nil, nil)
@@ -120,8 +126,54 @@ func startIsolatedProcess(cmd *exec.Cmd) (*isolatedProc, error) {
 		_ = windows.CloseHandle(job)
 		return nil, assignErr
 	}
+	// Fail-closed: suspenso sem retomada penduraria o cliente para
+	// sempre; mata o PID direto (a árvore ainda está vazia).
+	if err := resumeProcessThreads(uint32(pid)); err != nil {
+		_ = cmd.Process.Kill()
+		_ = windows.CloseHandle(job)
+		return nil, err
+	}
 
 	return &isolatedProc{job: job, pid: pid}, nil
+}
+
+// resumeProcessThreads retoma todas as threads de um processo criado
+// com CREATE_SUSPENDED. Qualquer erro é fail-closed no chamador.
+func resumeProcessThreads(pid uint32) error {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+	if err != nil {
+		return fmt.Errorf("snapshot de threads: %w", err)
+	}
+	defer windows.CloseHandle(snap)
+
+	var entry windows.ThreadEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	resumed := 0
+	for err := windows.Thread32First(snap, &entry); ; err = windows.Thread32Next(snap, &entry) {
+		if err != nil {
+			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+				break
+			}
+			return fmt.Errorf("enumerar threads: %w", err)
+		}
+		if entry.OwnerProcessID == pid {
+			th, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, entry.ThreadID)
+			if err != nil {
+				return fmt.Errorf("abrir thread do upstream: %w", err)
+			}
+			_, resumeErr := windows.ResumeThread(th)
+			_ = windows.CloseHandle(th)
+			if resumeErr != nil {
+				return fmt.Errorf("retomar upstream suspenso: %w", resumeErr)
+			}
+			resumed++
+		}
+		entry.Size = uint32(unsafe.Sizeof(entry))
+	}
+	if resumed == 0 {
+		return errors.New("nenhuma thread encontrada para retomar o upstream")
+	}
+	return nil
 }
 
 func (p *isolatedProc) KillTree() {

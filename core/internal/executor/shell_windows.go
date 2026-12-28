@@ -35,8 +35,10 @@ func runPlatformShell(
 	cmd.Env = CleanEnv()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	// Suspenso até entrar no job: filho spawnado antes da
+	// atribuição nasceria fora da árvore e sobreviveria ao cancel.
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NO_WINDOW,
+		CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED,
 	}
 
 	job, err := windows.CreateJobObject(nil, nil)
@@ -60,13 +62,12 @@ func runPlatformShell(
 		return nil, err
 	}
 
-	if procH, err := windows.OpenProcess(
-		windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE,
-		false,
-		uint32(cmd.Process.Pid),
-	); err == nil {
-		_ = windows.AssignProcessToJobObject(job, procH)
-		_ = windows.CloseHandle(procH)
+	// Fail-closed: sem job não há garantia de matar a árvore, e
+	// processo suspenso sem retomada penduraria o Wait para sempre.
+	if err := assignToJobAndResume(job, cmd.Process.Pid); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
 	}
 
 	done := make(chan error, 1)

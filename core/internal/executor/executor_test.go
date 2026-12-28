@@ -158,7 +158,9 @@ func TestRunShellKillsProcessTree(t *testing.T) {
 	}()
 
 	// Aguarda o processo filho gravar seu PID antes de disparar o cancelamento (simula STOP ALL).
-	childPID := waitForPIDFile(t, pidFile, 8*time.Second)
+	// Dois PowerShell frios no caminho (shell + filho) sob carga
+	// do runner: folga larga para o PID existir, asserção igual.
+	childPID := waitForPIDFile(t, pidFile, 20*time.Second)
 	if !isProcessAlive(childPID) {
 		t.Fatalf("processo filho %d deveria estar vivo antes do cancelamento", childPID)
 	}
@@ -173,12 +175,12 @@ func TestRunShellKillsProcessTree(t *testing.T) {
 		if !out.res.Cancelled {
 			t.Fatalf("esperava Cancelled=true, obteve %+v", out.res)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("RunShell não encerrou após cancelamento do contexto")
 	}
 
 	// Confirma que o processo filho (não apenas o shell pai) foi derrubado.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if !isProcessAlive(childPID) {
 			return

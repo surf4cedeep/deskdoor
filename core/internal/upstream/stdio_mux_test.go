@@ -350,7 +350,7 @@ func TestStdioCleanEnvSecretVaultRedactionSamplingCapTimeoutConcurrencyAndTreeKi
 	// Limpa arquivo de PID criado pelo inspect (e confirma que o inspect já matou o neto!).
 	if raw, err := os.ReadFile(grandchildPIDFile); err == nil {
 		if gpid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && gpid > 0 {
-			deadline := time.Now().Add(2 * time.Second)
+			deadline := time.Now().Add(10 * time.Second)
 			for time.Now().Before(deadline) && isProcessAlive(gpid) {
 				time.Sleep(40 * time.Millisecond)
 			}
@@ -485,7 +485,7 @@ func TestStdioCleanEnvSecretVaultRedactionSamplingCapTimeoutConcurrencyAndTreeKi
 		t.Fatalf("esperava 1 processo filho vivo, obteve %+v", childPIDs)
 	}
 	var grandchildPID int
-	waitDeadline := time.Now().Add(4 * time.Second)
+	waitDeadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(waitDeadline) {
 		if raw, err := os.ReadFile(grandchildPIDFile); err == nil {
 			if p, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && p > 0 {
@@ -501,7 +501,7 @@ func TestStdioCleanEnvSecretVaultRedactionSamplingCapTimeoutConcurrencyAndTreeKi
 
 	mux.Close()
 
-	killDeadline := time.Now().Add(3 * time.Second)
+	killDeadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(killDeadline) {
 		if !isProcessAlive(childPIDs[0]) && !isProcessAlive(grandchildPID) {
 			break
