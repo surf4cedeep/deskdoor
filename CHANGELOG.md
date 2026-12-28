@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 - 2026-12-28
+
+- Approvals: the taskbar button now flashes while an approval is
+  pending and the window is minimized or unfocused (urgency hint on
+  Linux). Focusing stops it; minimizing again without deciding
+  restarts it; deciding, expiring or cancelling stops it.
+- MCP: long tool calls stream progress notifications while waiting
+  for approval or executing, so clients do not time out; expired
+  approvals now say so instead of failing silently.
+- Build: local filesystem paths are remapped out of the release
+  binaries (Rust --remap-path-prefix, Go -trimpath).
+
 ## Unreleased
 
 - Updates: maintainer Ed25519 public key embedded in the core
@@ -31,9 +43,9 @@
 - MCP aggregation (local stdio + remote HTTP) with schema pinning and
   OS-vault credentials.
 
-## 0.1.0 — 2026-12-26
+## 0.1.0 â€” 2026-12-26
 
-- First build. Panel, sessions L0–L3, approvals, stream with undo.
+- First build. Panel, sessions L0â€“L3, approvals, stream with undo.
 - Embedded Tailscale node with Funnel; disposable session URL.
 - L3 with admin, same user. Session lifetime with no forced limit.
 - Tray mode, settings, GitHub and support wallet links.

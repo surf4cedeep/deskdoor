@@ -1,11 +1,11 @@
 {
   "name": "deskdoor",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "scripts": {
     "dev": "npm --prefix desktop run tauri dev",
     "build": "npm --prefix desktop run tauri build -- --no-bundle && node scripts/build-installer.mjs",
-    "build:desktop": "npm --prefix desktop run tauri build -- --no-bundle",
+    "build:desktop": "node scripts/build-desktop.mjs",
     "build:installer": "node scripts/build-installer.mjs",
     "build:core": "node scripts/build-core.mjs",
     "test:core": "go -C core test -v ./...",

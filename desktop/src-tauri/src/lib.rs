@@ -2,6 +2,7 @@
 mod admin_linux;
 #[cfg(target_os = "windows")]
 mod admin_windows;
+mod attention;
 mod panic_hotkey;
 mod sidecar;
 #[cfg(target_os = "linux")]
@@ -14,10 +15,14 @@ use admin_linux as admin_os;
 #[cfg(target_os = "windows")]
 use admin_windows as admin_os;
 
+use attention::{AttentionAction, AttentionState};
 use panic_hotkey::HotkeyStatus;
+use std::sync::Mutex;
 use serde::Serialize;
 use sidecar::Sidecar;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WebviewWindow, WindowEvent,
+};
 
 const HT_LEFT: u32 = 10;
 const HT_RIGHT: u32 = 11;
@@ -86,6 +91,40 @@ fn window_state(window: WebviewWindow) -> WindowState {
         maximized: window.is_maximized().unwrap_or(false),
         focused: window.is_focused().unwrap_or(true),
     }
+}
+
+/// Applies the attention state machine's verdict to the real window.
+/// Windows: `Critical` flashes the taskbar button until the window is
+/// focused (FlashWindowEx with FLASHW_TIMERNOFG under the hood).
+/// Linux: Tauri sets the window urgency hint; desktops that ignore it
+/// simply show nothing. `None` stops/clears either one.
+fn apply_attention(window: &WebviewWindow, action: AttentionAction) {
+    match action {
+        AttentionAction::Start => {
+            let _ = window.request_user_attention(Some(UserAttentionType::Critical));
+        }
+        AttentionAction::Stop => {
+            let _ = window.request_user_attention(None);
+        }
+        AttentionAction::None => {}
+    }
+}
+
+/// The frontend reports how many approvals are waiting for a decision.
+/// While at least one is pending and the window is minimized or
+/// unfocused, the taskbar button flashes; deciding, expiring or
+/// cancelling (count back to zero) stops it.
+#[tauri::command]
+fn set_pending_approvals(
+    window: WebviewWindow,
+    attention: State<'_, Mutex<AttentionState>>,
+    count: usize,
+) {
+    let action = attention
+        .lock()
+        .map(|mut st| st.set_pending(count))
+        .unwrap_or(AttentionAction::None);
+    apply_attention(&window, action);
 }
 
 #[tauri::command]
@@ -305,11 +344,29 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            app.manage(Mutex::new(AttentionState::new(true)));
             if let Some(win) = app.get_webview_window("main") {
                 apply_dark_frame_windows(&win);
+                if let Some(attention) = app.try_state::<Mutex<AttentionState>>() {
+                    if let Ok(mut st) = attention.lock() {
+                        let _ = st.set_focused(win.is_focused().unwrap_or(true));
+                    }
+                }
                 let win_clone = win.clone();
+                let app_handle = app.handle().clone();
                 win.on_window_event(move |event| match event {
                     WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
+                        let focused = win_clone.is_focused().unwrap_or(true)
+                            && !win_clone.is_minimized().unwrap_or(false);
+                        if let Some(attention) =
+                            app_handle.try_state::<Mutex<AttentionState>>()
+                        {
+                            let action = attention
+                                .lock()
+                                .map(|mut st| st.set_focused(focused))
+                                .unwrap_or(AttentionAction::None);
+                            apply_attention(&win_clone, action);
+                        }
                         let st = WindowState {
                             maximized: win_clone.is_maximized().unwrap_or(false),
                             focused: win_clone.is_focused().unwrap_or(true),
@@ -330,6 +387,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             window_state,
+            set_pending_approvals,
             window_minimize,
             window_toggle_maximize,
             window_close,

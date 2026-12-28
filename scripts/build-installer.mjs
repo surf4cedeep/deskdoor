@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { remapRustflags } from "./rustflags.mjs";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,6 +18,7 @@ if (!existsSync(appBin) || !existsSync(coreBin)) {
 console.log("[build-installer] compilando DeskDoor-Setup.exe (release)...");
 execSync("cargo build --release --manifest-path Cargo.toml", {
   cwd: instaladorDir,
+  env: { ...process.env, RUSTFLAGS: remapRustflags(root, "dd-setup.pdb") },
   stdio: "inherit",
 });
 

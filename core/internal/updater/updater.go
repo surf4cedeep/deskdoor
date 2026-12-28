@@ -25,7 +25,7 @@ import (
 // Constantes configuráveis em build time via -ldflags "-X ...".
 // A chave privada Ed25519 NUNCA entra no binário nem no repositório.
 var (
-	CurrentVersion = "0.1.0"
+	CurrentVersion = "0.1.1"
 	// Placeholder: definir a URL HTTPS do manifesto assinado antes do
 	// release (ex.: "https://SEU-DOMINIO/deskdoor/signed.json").
 	// Vazia = updates inativos (fail-closed), mesmo com a chave abaixo.
