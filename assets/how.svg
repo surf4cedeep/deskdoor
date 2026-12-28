@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-label="How DeskDoor works">
+<defs><pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#141414"/></pattern><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a8a8a"/></marker></defs>
+<rect width="1280" height="760" fill="#000"/><rect width="1280" height="760" fill="url(#g)"/>
+<g font-family="system-ui,-apple-system,Segoe UI,sans-serif">
+<text x="72" y="72" fill="#8a8a8a" font-size="14" letter-spacing="4" font-family="ui-monospace,Consolas,monospace">HOW IT WORKS · COMO FUNCIONA</text>
+<text x="1208" y="72" fill="#555" font-size="13" letter-spacing="3" text-anchor="end" font-family="ui-monospace,Consolas,monospace">NOTHING RUNS ALONE</text>
+<text x="72" y="132" fill="#fff" font-size="46" font-weight="700">You open the door. <tspan fill="#777">You close it.</tspan></text>
+<text x="72" y="168" fill="#9a9a9a" font-size="18">A web AI works on your PC — only while you allow it.</text>
+<rect x="72" y="216" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="96" y="254" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">01</text>
+<g transform="translate(96,268)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4v18m0 0l-7-7m7 7l7-7M5 28h22"/></g>
+<text x="96" y="338" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">INSTALL</text>
+<text x="96" y="364" fill="#9a9a9a" font-size="15">instalar o Setup</text>
+<path d="M342 300h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="368" y="216" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="392" y="254" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">02</text>
+<g transform="translate(392,268)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="11" r="6"/><path d="M5 28c2-6 6-9 11-9s9 3 11 9"/></g>
+<text x="392" y="338" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">OPEN + LOGIN</text>
+<text x="392" y="364" fill="#9a9a9a" font-size="15">abrir e entrar no Tailscale</text>
+<path d="M638 300h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="664" y="216" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="688" y="254" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">03</text>
+<g transform="translate(688,268)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h9l3 4h12v14H4z"/></g>
+<text x="688" y="338" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">NEW SESSION</text>
+<text x="688" y="364" fill="#9a9a9a" font-size="15">pasta + nível L0–L3</text>
+<path d="M934 300h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="960" y="216" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="984" y="254" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">04</text>
+<g transform="translate(984,268)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 19a6 6 0 0 0 9 0l4-4a6 6 0 1 0-9-9l-2 2M19 13a6 6 0 0 0-9 0l-4 4a6 6 0 1 0 9 9l2-2"/></g>
+<text x="984" y="338" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">COPY THE LINK</text>
+<text x="984" y="364" fill="#9a9a9a" font-size="15">copiar o link da sessão</text>
+<rect x="72" y="440" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="96" y="478" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">05</text>
+<g transform="translate(96,492)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="24" height="20" rx="2"/><path d="M4 12h24M8 9h.01M12 9h.01"/></g>
+<text x="96" y="562" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">PASTE IN WEB AI</text>
+<text x="96" y="588" fill="#9a9a9a" font-size="15">colar na IA web</text>
+<path d="M342 524h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="368" y="440" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="392" y="478" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">06</text>
+<g transform="translate(392,492)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9l-5 7 5 7M23 9l5 7-5 7"/></g>
+<text x="392" y="562" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">AI WORKS</text>
+<text x="392" y="588" fill="#9a9a9a" font-size="15">lê, edita, roda testes</text>
+<path d="M638 524h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="664" y="440" width="264" height="168" rx="14" fill="#0a0a0a" stroke="#2e2e2e"/>
+<text x="688" y="478" fill="#666" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">07</text>
+<g transform="translate(688,492)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l10 4v8c0 7-4 11-10 14C10 26 6 22 6 15V7z"/><path d="M11 16l4 4 7-8"/></g>
+<text x="688" y="562" fill="#fff" font-size="19" font-weight="700" letter-spacing="1">YOU APPROVE</text>
+<text x="688" y="588" fill="#9a9a9a" font-size="15">aprovar o que importa</text>
+<path d="M934 524h20" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)"/>
+<rect x="960" y="440" width="264" height="168" rx="14" fill="#fff" stroke="#fff"/>
+<text x="984" y="478" fill="#777" font-size="13" letter-spacing="2" font-family="ui-monospace,Consolas,monospace">08</text>
+<g transform="translate(984,492)" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 28V4h16v24M8 28h20M20 16h.01"/></g>
+<text x="984" y="562" fill="#000" font-size="19" font-weight="700" letter-spacing="1">CLOSE</text>
+<text x="984" y="588" fill="#444" font-size="15">fechou, parou tudo</text>
+<path d="M1076 384v28H204v28" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#a)"/>
+<line x1="72" y1="664" x2="1208" y2="664" stroke="#222"/>
+<text x="72" y="700" fill="#777" font-size="15">no daemon · no auto-start · session URL = the key</text>
+<text x="1208" y="700" fill="#fff" font-size="15" font-weight="600" text-anchor="end">close the app, everything stops</text>
+</g></svg>

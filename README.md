@@ -14,6 +14,8 @@ Local [MCP](https://modelcontextprotocol.io/) gateway for your PC: embedded Tail
 
 ![DeskDoor panel](assets/panel.svg)
 
+![How DeskDoor works](assets/how.svg)
+
 > [!WARNING]
 > **Unsigned build:** `DeskDoor-Setup.exe` has no Authenticode signature yet. Windows SmartScreen will warn. Verify the published SHA-256 before running. **Auto-updates are not enabled** in current builds.
 
